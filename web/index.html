@@ -1,0 +1,2300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hisab Nikash Finance</title>
+  <meta name="description" content="Personal finance tracker with budgets, dues, reconciliation, financial health score, and Google Drive backup." />
+  <meta name="theme-color" content="#0f766e" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <!-- Google Identity Services for OAuth 2.0 & Drive Backup -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --bg: #eef3f2;
+      --surface: #ffffff;
+      --border: #dfe9e6;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #0f766e;
+      --primary-soft: #e6f4f1;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(160deg, #ddeae7 0%, #eef3f2 45%, #e6ecf5 100%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 448px;
+      margin: 0 auto;
+      min-height: 100vh;
+      background: #f4f7f6;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.14);
+    }
+
+    @media (min-width: 640px) {
+      .app-shell {
+        min-height: calc(100vh - 24px);
+        margin: 12px auto;
+        border-radius: 32px;
+        overflow: hidden;
+        border: 1px solid rgba(255,255,255,0.85);
+      }
+      .app-shell.wide-mode {
+        max-width: 960px;
+        border-radius: 24px;
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+
+    .hero-card {
+      background: linear-gradient(135deg, #0f766e 0%, #115e59 55%, #1e3a5f 100%);
+      color: #ffffff;
+      border-radius: 24px;
+      box-shadow: 0 14px 28px rgba(15, 118, 110, 0.22);
+    }
+
+    .scroll-main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px 104px;
+      scroll-behavior: smooth;
+    }
+
+    .bottom-nav {
+      position: sticky;
+      bottom: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 6px 4px;
+      border-radius: 16px;
+      color: #64748b;
+      font-size: 11px;
+      font-weight: 600;
+      transition: all 0.18s ease;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    .nav-btn.active { color: var(--primary); }
+    .nav-btn.active .nav-pill {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+    .nav-pill {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 28px;
+      border-radius: 999px;
+      transition: all 0.18s ease;
+    }
+
+    .fab-btn {
+      position: fixed;
+      right: max(18px, calc(50% - 206px));
+      bottom: 84px;
+      z-index: 45;
+      width: 56px;
+      height: 56px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #0f766e, #0d9488);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 24px rgba(15, 118, 110, 0.35);
+      border: none;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    .app-shell.wide-mode ~ .fab-btn { right: max(24px, calc(50% - 456px)); }
+    .fab-btn:active { transform: scale(0.94); }
+    @media (max-width: 639px) { .fab-btn { right: 18px; bottom: 82px; } }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: #475569;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .chip.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+
+    .seg-wrap {
+      display: grid;
+      background: #e9f0ee;
+      border-radius: 14px;
+      padding: 4px;
+      gap: 4px;
+    }
+    .seg-btn {
+      padding: 8px 6px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .seg-btn.active {
+      background: #ffffff;
+      color: var(--primary);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(15, 23, 42, 0.5);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    @media (min-width: 640px) {
+      .modal-backdrop { align-items: center; padding: 16px; }
+    }
+    .modal-sheet {
+      background: #ffffff;
+      width: 100%;
+      max-width: 448px;
+      max-height: 92vh;
+      overflow-y: auto;
+      border-radius: 26px 26px 0 0;
+      padding: 20px 18px 26px;
+      box-shadow: 0 -10px 40px rgba(15, 23, 42, 0.22);
+      animation: slideUp 0.2s ease;
+    }
+    @media (min-width: 640px) { .modal-sheet { border-radius: 24px; } }
+    @keyframes slideUp {
+      from { transform: translateY(22px); opacity: 0.6; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .field-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #64748b;
+      margin-bottom: 5px;
+    }
+    .field-input {
+      width: 100%;
+      border: 1px solid #d5e1dd;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 14px;
+      background: #f9fbfa;
+      color: #0f172a;
+      outline: none;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .field-input:focus { border-color: var(--primary); background: #ffffff; }
+
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 90;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(4px); }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <!-- Top App Bar -->
+    <header class="sticky top-0 z-30 bg-[#f4f7f6]/95 backdrop-blur-md px-4 pt-3 pb-2.5 border-b border-[#e3ece9] flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-teal-700 to-emerald-500 text-white flex items-center justify-center font-extrabold text-sm shadow-sm shrink-0">
+          HN
+        </div>
+        <div class="min-w-0">
+          <div class="text-[15px] font-bold tracking-tight text-slate-900 truncate leading-tight">Hisab Nikash Finance</div>
+          <div class="text-[11px] text-slate-500 font-medium leading-tight flex items-center gap-1.5" id="topSubtitle">Executive Dashboard</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="cloudStatusBtn" type="button" title="Google Drive Sync" class="w-8 h-8 rounded-xl bg-white border border-[#d6e3df] flex items-center justify-center text-slate-500 hover:text-teal-700 cursor-pointer relative">
+          <i data-lucide="cloud" class="w-4 h-4"></i>
+          <span id="cloudDot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white"></span>
+        </button>
+        <select id="monthSelector" aria-label="Reporting month" class="bg-white border border-[#d6e3df] rounded-xl px-2 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-teal-600 cursor-pointer"></select>
+        <button id="wideToggleBtn" type="button" title="Toggle phone/wide view" class="hidden sm:flex w-8 h-8 rounded-xl bg-white border border-[#d6e3df] items-center justify-center text-slate-600 hover:text-teal-700 cursor-pointer">
+          <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Scrollable Screen Content -->
+    <main id="mainContent" class="scroll-main"></main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="bottom-nav grid grid-cols-5" aria-label="Main navigation">
+      <button type="button" class="nav-btn active" data-tab="home">
+        <span class="nav-pill"><i data-lucide="layout-dashboard" class="w-[18px] h-[18px]"></i></span>
+        <span>Home</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="ledger">
+        <span class="nav-pill"><i data-lucide="receipt-text" class="w-[18px] h-[18px]"></i></span>
+        <span>Ledger</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="budget">
+        <span class="nav-pill"><i data-lucide="pie-chart" class="w-[18px] h-[18px]"></i></span>
+        <span>Budget</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="dues">
+        <span class="nav-pill"><i data-lucide="hand-coins" class="w-[18px] h-[18px]"></i></span>
+        <span>Dues</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="more">
+        <span class="nav-pill"><i data-lucide="sliders-horizontal" class="w-[18px] h-[18px]"></i></span>
+        <span>More</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Floating Action Button -->
+  <button id="fabAddBtn" type="button" class="fab-btn" aria-label="Add transaction">
+    <i data-lucide="plus" class="w-7 h-7"></i>
+  </button>
+
+  <!-- Modal Root -->
+  <div id="modalRoot" class="hidden"></div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Hidden file input for JSON import -->
+  <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+
+  <script>
+    // =========================================================================
+    // PUBLISHER CONFIGURATION
+    // Paste your Google Cloud OAuth 2.0 Web Client ID below before publishing
+    // so every user can simply tap "Connect Google Account" for Drive backup.
+    // Leave blank to let users enter a Client ID in More -> Control.
+    // =========================================================================
+    const APP_CONFIG = {
+      GOOGLE_CLIENT_ID: "",
+      DRIVE_BACKUP_FILENAME: "Hisab_Nikash_Finance_Backup.json",
+      DRIVE_SCOPE: "https://www.googleapis.com/auth/drive.file openid profile email"
+    };
+
+    const STORAGE_KEY = "hisab_nikash_finance_v2";
+    const CLOUD_META_KEY = "hisab_nikash_cloud_meta_v1";
+
+    const CURRENCIES = {
+      BDT: { symbol: "৳", label: "BDT (৳ Taka)", locale: "en-IN" },
+      USD: { symbol: "$", label: "USD ($ Dollar)", locale: "en-US" },
+      EUR: { symbol: "€", label: "EUR (€ Euro)", locale: "en-IE" },
+      GBP: { symbol: "£", label: "GBP (£ Pound)", locale: "en-GB" },
+      INR: { symbol: "₹", label: "INR (₹ Rupee)", locale: "en-IN" }
+    };
+
+    const DEFAULT_LISTS = {
+      need: [
+        "Breakfast", "Lunch", "Dinner", "Transport", "Personal Care",
+        "Housing", "Education", "Health", "Mobile & Internet",
+        "Utilities", "Shopping", "Other"
+      ],
+      want: [
+        "Tea", "Coffee", "Ice Cream", "Chilled Coke",
+        "Snacks", "Entertainment", "Yogurt", "Other Want"
+      ],
+      income: ["Salary", "Allowance", "Freelance", "Gift", "Other Income"],
+      transfer: ["Cash Transfer", "bKash Transfer", "Bank Transfer"]
+    };
+
+    const DEFAULT_BUDGETS = [
+      { type: "Need", subcategory: "Breakfast", budget: 600 },
+      { type: "Need", subcategory: "Lunch", budget: 2000 },
+      { type: "Need", subcategory: "Dinner", budget: 1500 },
+      { type: "Need", subcategory: "Transport", budget: 800 },
+      { type: "Need", subcategory: "Personal Care", budget: 300 },
+      { type: "Need", subcategory: "Housing", budget: 500 },
+      { type: "Need", subcategory: "Education", budget: 300 },
+      { type: "Need", subcategory: "Health", budget: 300 },
+      { type: "Need", subcategory: "Mobile & Internet", budget: 300 },
+      { type: "Need", subcategory: "Utilities", budget: 200 },
+      { type: "Need", subcategory: "Shopping", budget: 300 },
+      { type: "Need", subcategory: "Other", budget: 200 },
+      { type: "Want", subcategory: "Tea", budget: 200 },
+      { type: "Want", subcategory: "Coffee", budget: 150 },
+      { type: "Want", subcategory: "Ice Cream", budget: 100 },
+      { type: "Want", subcategory: "Chilled Coke", budget: 100 },
+      { type: "Want", subcategory: "Snacks", budget: 200 },
+      { type: "Want", subcategory: "Entertainment", budget: 200 },
+      { type: "Want", subcategory: "Yogurt", budget: 0 },
+      { type: "Want", subcategory: "Other Want", budget: 100 }
+    ];
+
+    function currentYM() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    // =========================================================================
+    // CLEAN FRESH STATE (Default for published app — zero personal/demo data)
+    // =========================================================================
+    function createFreshState(opts = {}) {
+      const currency = opts.currency || "BDT";
+      const goodCeiling = Number(opts.goodCeiling) || 8000;
+      return {
+        onboarded: !!opts.onboarded,
+        isDemo: false,
+        userName: opts.userName || "",
+        currency,
+        selectedMonth: currentYM(),
+        settings: {
+          excellentCeiling: Math.round(goodCeiling * 0.875),
+          goodCeiling,
+          warningCeiling: Math.round(goodCeiling * 1.125),
+          lowLiquidityAlert: Math.round(goodCeiling * 0.375),
+          wantShareAlert: 0.35,
+          budgetWarningPct: 0.90,
+          budgetCriticalPct: 1.00,
+          savingsGoalPct: 0.20
+        },
+        accounts: [
+          { name: "Cash", opening: 0, actualBalance: 0, checkedOn: "", note: "Cash on hand" },
+          { name: "bKash", opening: 0, actualBalance: 0, checkedOn: "", note: "Mobile wallet" },
+          { name: "Bank", opening: 0, actualBalance: 0, checkedOn: "", note: "Bank account" }
+        ],
+        budgets: JSON.parse(JSON.stringify(DEFAULT_BUDGETS)),
+        transactions: [],
+        receivables: [],
+        payables: [],
+        goals: [],
+        subscriptions: [],
+        updatedAt: new Date().toISOString()
+      };
+    }
+
+    // =========================================================================
+    // OPTIONAL DEMO DATA (Only loaded if user explicitly clicks "Try Demo")
+    // =========================================================================
+    function createDemoState() {
+      const ym = currentYM();
+      const d = day => `${ym}-${String(day).padStart(2, "0")}`;
+      return {
+        onboarded: true,
+        isDemo: true,
+        userName: "Demo User",
+        currency: "BDT",
+        selectedMonth: ym,
+        settings: {
+          excellentCeiling: 7000,
+          goodCeiling: 8000,
+          warningCeiling: 9000,
+          lowLiquidityAlert: 3000,
+          wantShareAlert: 0.35,
+          budgetWarningPct: 0.90,
+          budgetCriticalPct: 1.00,
+          savingsGoalPct: 0.20
+        },
+        accounts: [
+          { name: "Cash", opening: 5000, actualBalance: 4125, checkedOn: "", note: "Sample cash wallet" },
+          { name: "bKash", opening: 3200, actualBalance: 2824, checkedOn: "", note: "Sample mobile wallet" },
+          { name: "Bank", opening: 15500, actualBalance: 15500, checkedOn: "", note: "Sample bank account" }
+        ],
+        budgets: JSON.parse(JSON.stringify(DEFAULT_BUDGETS)),
+        transactions: [
+          { id: "dm-1", date: d(1), type: "Income", mainCategory: "Income", subcategory: "Allowance", description: "Monthly allowance (Demo)", amount: 6000, account: "Cash", toAccount: "", notes: "", needWant: "", fixedVar: "Fixed", receivablePerson: "", isLoan: false },
+          { id: "dm-2", date: d(1), type: "Expense", mainCategory: "Need", subcategory: "Breakfast", description: "Breakfast", amount: 60, account: "Cash", toAccount: "", notes: "", needWant: "Need", fixedVar: "Variable", receivablePerson: "", isLoan: false },
+          { id: "dm-3", date: d(1), type: "Expense", mainCategory: "Need", subcategory: "Lunch", description: "Lunch", amount: 120, account: "Cash", toAccount: "", notes: "", needWant: "Need", fixedVar: "Variable", receivablePerson: "", isLoan: false },
+          { id: "dm-4", date: d(2), type: "Expense", mainCategory: "Need", subcategory: "Personal Care", description: "Haircut", amount: 220, account: "Cash", toAccount: "", notes: "", needWant: "Need", fixedVar: "Variable", receivablePerson: "", isLoan: false },
+          { id: "dm-5", date: d(2), type: "Expense", mainCategory: "Want", subcategory: "Snacks", description: "Evening snacks & fruit", amount: 260, account: "Cash", toAccount: "", notes: "", needWant: "Want", fixedVar: "Variable", receivablePerson: "", isLoan: false },
+          { id: "dm-6", date: d(3), type: "Expense", mainCategory: "Need", subcategory: "Mobile & Internet", description: "Internet package", amount: 199, account: "bKash", toAccount: "", notes: "Sample recharge", needWant: "Need", fixedVar: "Variable", receivablePerson: "", isLoan: false },
+          { id: "dm-7", date: d(3), type: "Expense", mainCategory: "Need", subcategory: "Transport", description: "Bus & auto fare", amount: 140, account: "Cash", toAccount: "", notes: "", needWant: "Need", fixedVar: "Variable", receivablePerson: "", isLoan: false },
+          { id: "dm-8", date: d(4), type: "Expense", mainCategory: "Need", subcategory: "Dinner", description: "Dinner", amount: 135, account: "Cash", toAccount: "", notes: "", needWant: "Need", fixedVar: "Variable", receivablePerson: "", isLoan: false },
+          { id: "dm-9", date: d(4), type: "Expense", mainCategory: "Want", subcategory: "Tea", description: "Tea with friends", amount: 45, account: "Cash", toAccount: "", notes: "", needWant: "Want", fixedVar: "Variable", receivablePerson: "", isLoan: false },
+          { id: "dm-10", date: d(5), type: "Transfer", mainCategory: "Transfer", subcategory: "bKash Transfer", description: "Loan to Friend A", amount: 200, account: "bKash", toAccount: "", notes: "Will receive back", needWant: "", fixedVar: "Variable", receivablePerson: "Friend A", isLoan: true }
+        ],
+        receivables: [
+          { id: "drec-1", person: "Friend A", amount: 200, received: 0, dueDate: "", notes: "Sample receivable" },
+          { id: "drec-2", person: "Friend B", amount: 500, received: 500, dueDate: "", notes: "Sample repaid loan" }
+        ],
+        payables: [
+          { id: "dpay-1", name: "House Rent (Demo)", amount: 2500, paid: 0, dueDate: "", priority: "High", notes: "Sample monthly rent" },
+          { id: "dpay-2", name: "Shared Meal Bill (Demo)", amount: 480, paid: 0, dueDate: "", priority: "Normal", notes: "" }
+        ],
+        goals: [
+          { id: "dg-1", name: "Emergency Fund", target: 15000, saved: 3500, targetDate: "" }
+        ],
+        subscriptions: [
+          { id: "ds-1", service: "Mobile Data Plan", amount: 299, frequency: "Monthly", account: "bKash", nextDue: d(28), active: true }
+        ],
+        updatedAt: new Date().toISOString()
+      };
+    }
+
+    // =========================================================================
+    // RUNTIME STATE, CLOUD SESSION & HELPERS
+    // =========================================================================
+    let state = loadState();
+    let cloudMeta = loadCloudMeta();
+    let googleToken = null; // In-memory OAuth access token only (never stored in localStorage)
+    let tokenClient = null;
+    let cloudBusy = false;
+
+    let ui = {
+      tab: "home",
+      budgetSub: "budget",
+      duesSub: "receivables",
+      moreSub: "calendar",
+      search: "",
+      filterType: "All",
+      filterAccount: "All",
+      filterNW: "All",
+      selectedCalendarDay: null
+    };
+    let activeCharts = [];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.transactions) && Array.isArray(parsed.accounts)) {
+            return parsed;
+          }
+        }
+      } catch (e) {}
+      return createFreshState({ onboarded: false });
+    }
+
+    function saveState() {
+      state.updatedAt = new Date().toISOString();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function loadCloudMeta() {
+      try {
+        const raw = localStorage.getItem(CLOUD_META_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { customClientId: "", email: "", name: "", picture: "", lastSyncAt: "", driveFileId: "" };
+    }
+
+    function saveCloudMeta() {
+      try {
+        localStorage.setItem(CLOUD_META_KEY, JSON.stringify(cloudMeta));
+      } catch (e) {}
+    }
+
+    function getActiveClientId() {
+      return (APP_CONFIG.GOOGLE_CLIENT_ID || cloudMeta.customClientId || "").trim();
+    }
+
+    function getCurrency() {
+      return CURRENCIES[state.currency] || CURRENCIES.BDT;
+    }
+
+    function fmt(n, dec = 0) {
+      const c = getCurrency();
+      const num = Number(n) || 0;
+      const abs = Math.abs(num);
+      const formatted = abs.toLocaleString(c.locale, {
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
+      });
+      return (num < 0 ? "-" : "") + c.symbol + formatted;
+    }
+
+    function fmtSmart(n) {
+      const num = Number(n) || 0;
+      return fmt(num, Math.abs(num - Math.round(num)) < 0.005 ? 0 : 2);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function esc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function uid(prefix) {
+      return prefix + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+    }
+
+    function daysInMonth(ym) {
+      const [y, m] = ym.split("-").map(Number);
+      return new Date(y, m, 0).getDate();
+    }
+
+    function getMonthLabel(ym) {
+      const [y, m] = ym.split("-").map(Number);
+      return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+    }
+
+    function getAvailableMonths() {
+      const set = new Set();
+      const now = new Date();
+      for (let i = -3; i <= 8; i++) {
+        const dt = new Date(now.getFullYear(), now.getMonth() + i, 1);
+        set.add(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`);
+      }
+      state.transactions.forEach(t => { if (t.date && t.date.length >= 7) set.add(t.date.slice(0, 7)); });
+      set.add(state.selectedMonth);
+      return Array.from(set).sort();
+    }
+
+    // =========================================================================
+    // GOOGLE ACCOUNT & DRIVE API v3 INTEGRATION
+    // =========================================================================
+    function updateCloudIndicator() {
+      const dot = document.getElementById("cloudDot");
+      const btn = document.getElementById("cloudStatusBtn");
+      if (!dot || !btn) return;
+      const connected = Boolean(googleToken);
+      dot.classList.toggle("hidden", !connected);
+      btn.classList.toggle("text-teal-700", connected);
+    }
+
+    async function connectGoogleAccount() {
+      const clientId = getActiveClientId();
+      if (!clientId) {
+        ui.tab = "more";
+        ui.moreSub = "settings";
+        render();
+        showToast("Enter your Google OAuth Client ID first");
+        return;
+      }
+      if (!window.google || !google.accounts || !google.accounts.oauth2) {
+        showToast("Google Sign-In library is still loading. Check internet and retry.");
+        return;
+      }
+      try {
+        tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: APP_CONFIG.DRIVE_SCOPE,
+          callback: async (resp) => {
+            if (resp.error) {
+              showToast("Google sign-in cancelled or denied.");
+              return;
+            }
+            googleToken = resp.access_token;
+            updateCloudIndicator();
+            await fetchGoogleProfile();
+            render();
+            showToast("Connected to Google Account");
+          }
+        });
+        tokenClient.requestAccessToken({ prompt: "consent" });
+      } catch (err) {
+        showToast("Could not launch Google sign-in. Check Client ID & domain.");
+      }
+    }
+
+    async function fetchGoogleProfile() {
+      if (!googleToken) return;
+      try {
+        const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+          headers: { Authorization: `Bearer ${googleToken}` }
+        });
+        if (!res.ok) return;
+        const info = await res.json();
+        cloudMeta.email = info.email || "";
+        cloudMeta.name = info.name || "";
+        cloudMeta.picture = info.picture || "";
+        saveCloudMeta();
+      } catch (e) {}
+    }
+
+    async function findDriveBackupFile() {
+      const q = encodeURIComponent(`name='${APP_CONFIG.DRIVE_BACKUP_FILENAME}' and trashed=false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=1`, {
+        headers: { Authorization: `Bearer ${googleToken}` }
+      });
+      if (!res.ok) throw new Error(`Drive search failed (${res.status})`);
+      const data = await res.json();
+      return (data.files && data.files[0]) || null;
+    }
+
+    async function uploadBackupToDrive() {
+      if (!googleToken) {
+        await connectGoogleAccount();
+        return;
+      }
+      if (cloudBusy) return;
+      cloudBusy = true;
+      render();
+      try {
+        const existing = await findDriveBackupFile();
+        const metadata = {
+          name: APP_CONFIG.DRIVE_BACKUP_FILENAME,
+          mimeType: "application/json"
+        };
+        const payload = JSON.stringify({
+          app: "Hisab Nikash Finance",
+          version: 2,
+          exportedAt: new Date().toISOString(),
+          data: state
+        }, null, 2);
+
+        const boundary = "-------hnf_boundary_" + Date.now();
+        const body =
+          `--${boundary}\r\n` +
+          `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+          `${JSON.stringify(metadata)}\r\n` +
+          `--${boundary}\r\n` +
+          `Content-Type: application/json\r\n\r\n` +
+          `${payload}\r\n` +
+          `--${boundary}--`;
+
+        const url = existing
+          ? `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=multipart&fields=id,modifiedTime`
+          : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime`;
+
+        const res = await fetch(url, {
+          method: existing ? "PATCH" : "POST",
+          headers: {
+            Authorization: `Bearer ${googleToken}`,
+            "Content-Type": `multipart/related; boundary=${boundary}`
+          },
+          body
+        });
+
+        if (res.status === 401) {
+          googleToken = null;
+          updateCloudIndicator();
+          throw new Error("Session expired. Reconnect Google Account.");
+        }
+        if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+
+        const result = await res.json();
+        cloudMeta.driveFileId = result.id || "";
+        cloudMeta.lastSyncAt = new Date().toISOString();
+        saveCloudMeta();
+        showToast("Backed up to Google Drive");
+      } catch (err) {
+        showToast(err.message || "Google Drive backup failed");
+      } finally {
+        cloudBusy = false;
+        render();
+      }
+    }
+
+    async function restoreBackupFromDrive() {
+      if (!googleToken) {
+        await connectGoogleAccount();
+        return;
+      }
+      if (cloudBusy) return;
+      cloudBusy = true;
+      render();
+      try {
+        const file = await findDriveBackupFile();
+        if (!file) {
+          showToast("No backup file found in Google Drive yet.");
+          return;
+        }
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`, {
+          headers: { Authorization: `Bearer ${googleToken}` }
+        });
+        if (res.status === 401) {
+          googleToken = null;
+          updateCloudIndicator();
+          throw new Error("Session expired. Reconnect Google Account.");
+        }
+        if (!res.ok) throw new Error(`Download failed (${res.status})`);
+        const parsed = await res.json();
+        const incoming = parsed && parsed.data && Array.isArray(parsed.data.transactions) ? parsed.data : parsed;
+        if (!incoming || !Array.isArray(incoming.transactions) || !Array.isArray(incoming.accounts)) {
+          throw new Error("Backup file format is invalid.");
+        }
+
+        cloudBusy = false;
+        render();
+        const modStr = file.modifiedTime ? new Date(file.modifiedTime).toLocaleString() : "unknown date";
+        openConfirmModal(
+          "Restore from Google Drive?",
+          `Replace local data with your Drive backup from ${modStr} (${incoming.transactions.length} transactions, ${incoming.accounts.length} accounts)?`,
+          () => {
+            state = incoming;
+            state.onboarded = true;
+            saveState();
+            cloudMeta.lastSyncAt = new Date().toISOString();
+            cloudMeta.driveFileId = file.id;
+            saveCloudMeta();
+            render();
+            showToast("Restored from Google Drive");
+          }
+        );
+        return;
+      } catch (err) {
+        showToast(err.message || "Google Drive restore failed");
+      } finally {
+        cloudBusy = false;
+        render();
+      }
+    }
+
+    function disconnectGoogleAccount() {
+      if (googleToken && window.google && google.accounts && google.accounts.oauth2) {
+        try { google.accounts.oauth2.revoke(googleToken, () => {}); } catch (e) {}
+      }
+      googleToken = null;
+      cloudMeta.email = "";
+      cloudMeta.name = "";
+      cloudMeta.picture = "";
+      saveCloudMeta();
+      updateCloudIndicator();
+      render();
+      showToast("Disconnected from Google Account");
+    }
+
+    // =========================================================================
+    // FINANCIAL COMPUTATION ENGINE
+    // =========================================================================
+    function computeMetrics(ym = state.selectedMonth) {
+      const s = state.settings;
+      const accBalances = {};
+      state.accounts.forEach(a => {
+        accBalances[a.name] = {
+          name: a.name,
+          opening: Number(a.opening) || 0,
+          income: 0,
+          expenses: 0,
+          transfersIn: 0,
+          transfersOut: 0,
+          current: Number(a.opening) || 0,
+          actualBalance: Number(a.actualBalance) || 0,
+          checkedOn: a.checkedOn || "",
+          note: a.note || ""
+        };
+      });
+
+      state.transactions.forEach(t => {
+        const amt = Number(t.amount) || 0;
+        if (t.type === "Expense" && t.account && accBalances[t.account]) accBalances[t.account].expenses += amt;
+        else if (t.type === "Income" && t.account && accBalances[t.account]) accBalances[t.account].income += amt;
+        else if (t.type === "Transfer") {
+          if (t.account && accBalances[t.account]) accBalances[t.account].transfersOut += amt;
+          if (t.toAccount && accBalances[t.toAccount]) accBalances[t.toAccount].transfersIn += amt;
+        }
+      });
+
+      let liquidMoney = 0;
+      Object.values(accBalances).forEach(a => {
+        a.current = +(a.opening + a.income - a.expenses + a.transfersIn - a.transfersOut).toFixed(2);
+        liquidMoney += a.current;
+      });
+      liquidMoney = +liquidMoney.toFixed(2);
+
+      const totalToReceive = +state.receivables.reduce((sum, r) => sum + Math.max(0, (Number(r.amount) || 0) - (Number(r.received) || 0)), 0).toFixed(2);
+      const totalToPay = +state.payables.reduce((sum, p) => sum + Math.max(0, (Number(p.amount) || 0) - (Number(p.paid) || 0)), 0).toFixed(2);
+      const netPosition = +(liquidMoney + totalToReceive - totalToPay).toFixed(2);
+
+      const monthTx = state.transactions.filter(t => (t.date || "").slice(0, 7) === ym);
+      let monthExpense = 0, monthIncome = 0, needSpend = 0, wantSpend = 0, fixedSpend = 0, variableSpend = 0;
+      const bySubcategory = {};
+      monthTx.forEach(t => {
+        const amt = Number(t.amount) || 0;
+        if (t.type === "Expense") {
+          monthExpense += amt;
+          if (t.mainCategory === "Need") needSpend += amt;
+          else if (t.mainCategory === "Want") wantSpend += amt;
+          if (t.fixedVar === "Fixed") fixedSpend += amt;
+          else variableSpend += amt;
+          bySubcategory[t.subcategory] = (bySubcategory[t.subcategory] || 0) + amt;
+        } else if (t.type === "Income") {
+          monthIncome += amt;
+        }
+      });
+
+      const dim = daysInMonth(ym);
+      const dailyAverage = monthExpense / dim;
+      const targetCeiling = Number(s.goodCeiling) || 8000;
+      const targetRemaining = targetCeiling - monthExpense;
+      const needShare = monthExpense > 0 ? needSpend / monthExpense : 0;
+      const wantShare = monthExpense > 0 ? wantSpend / monthExpense : 0;
+
+      const activeMonthlySubs = state.subscriptions.reduce((sum, sub) => {
+        if (!sub.active) return sum;
+        const amt = Number(sub.amount) || 0;
+        if (sub.frequency === "Yearly") return sum + amt / 12;
+        if (sub.frequency === "Quarterly") return sum + amt / 3;
+        if (sub.frequency === "Weekly") return sum + (amt * 52) / 12;
+        return sum + amt;
+      }, 0);
+
+      const clamp = v => Math.max(0, Math.min(100, v));
+      const budgetControl = clamp(100 - (monthExpense / Math.max(1, targetCeiling) * 100));
+      const needWantDiscipline = monthExpense > 0 ? clamp(100 - (wantSpend / monthExpense * 100)) : 100;
+      const liquidityScore = clamp((liquidMoney / Math.max(1, s.lowLiquidityAlert)) * 50 + 50);
+      const savingsScore = clamp(monthIncome === 0 ? 50 : Math.max(0, monthIncome - monthExpense) / monthIncome * 100);
+      const payablePressure = clamp(100 - (totalToPay / Math.max(1, liquidMoney + totalToPay) * 100));
+      const overallHealth = (budgetControl + needWantDiscipline + liquidityScore + savingsScore + payablePressure) / 5;
+
+      let healthRating = "NEEDS ATTENTION";
+      let healthCoach = "Immediate review recommended: control spending and liquidity.";
+      if (overallHealth >= 85) { healthRating = "EXCELLENT"; healthCoach = "Strong financial control. Keep the same discipline."; }
+      else if (overallHealth >= 70) { healthRating = "GOOD"; healthCoach = "Good position. Focus on consistency."; }
+      else if (overallHealth >= 55) { healthRating = "FAIR"; healthCoach = "Some areas need improvement. Review wants and budget."; }
+
+      let spendingBadge = { label: `EXCELLENT: at or below ${fmt(s.excellentCeiling)}`, tone: "emerald", short: "EXCELLENT" };
+      if (monthExpense > s.warningCeiling) spendingBadge = { label: `CRITICAL: above ${fmt(s.warningCeiling)}`, tone: "rose", short: "CRITICAL" };
+      else if (monthExpense > s.goodCeiling) spendingBadge = { label: `WARNING: between ${fmt(s.goodCeiling)} – ${fmt(s.warningCeiling)}`, tone: "amber", short: "WARNING" };
+      else if (monthExpense > s.excellentCeiling) spendingBadge = { label: `GOOD: within ${fmt(s.goodCeiling)} ceiling`, tone: "teal", short: "GOOD" };
+
+      const wantAlert = wantShare <= s.wantShareAlert
+        ? { text: `OPTIMAL: Want spending is under ${Math.round(s.wantShareAlert * 100)}%.`, tone: "emerald" }
+        : { text: `ALERT: Want spending exceeds ${Math.round(s.wantShareAlert * 100)}%.`, tone: "amber" };
+
+      const liquidityAlert = liquidMoney >= totalToPay
+        ? { text: "HEALTHY: Liquid money covers known payables.", tone: "emerald" }
+        : { text: "CAUTION: Payables exceed current liquid money.", tone: "rose" };
+
+      return {
+        accBalances, liquidMoney, totalToReceive, totalToPay, netPosition,
+        monthTx, monthExpense, monthIncome, needSpend, wantSpend, fixedSpend, variableSpend,
+        needShare, wantShare, dailyAverage, targetCeiling, targetRemaining, dim,
+        bySubcategory, activeMonthlySubs,
+        health: { budgetControl, needWantDiscipline, liquidityScore, savingsScore, payablePressure, overallHealth, rating: healthRating, coach: healthCoach },
+        spendingBadge, wantAlert, liquidityAlert
+      };
+    }
+
+    function destroyCharts() {
+      activeCharts.forEach(c => { try { c.destroy(); } catch (e) {} });
+      activeCharts = [];
+    }
+
+    function syncMonthSelector() {
+      const sel = document.getElementById("monthSelector");
+      const months = getAvailableMonths();
+      sel.innerHTML = months.map(m => `<option value="${m}" ${m === state.selectedMonth ? "selected" : ""}>${getMonthLabel(m)}</option>`).join("");
+    }
+
+    function render() {
+      destroyCharts();
+      syncMonthSelector();
+      updateCloudIndicator();
+
+      const titles = {
+        home: state.userName ? `Hi, ${state.userName}` : "Personal Finance",
+        ledger: "Transactions & Explorer",
+        budget: "Budget, Charts & Forecast",
+        dues: "Receivables, Payables & Reconcile",
+        more: "Calendar, Goals & Cloud Sync"
+      };
+      document.getElementById("topSubtitle").textContent = titles[ui.tab] || "Hisab Nikash Finance";
+
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === ui.tab);
+      });
+
+      const m = computeMetrics(state.selectedMonth);
+      const container = document.getElementById("mainContent");
+
+      if (ui.tab === "home") renderHome(container, m);
+      else if (ui.tab === "ledger") renderLedger(container, m);
+      else if (ui.tab === "budget") renderBudgetTab(container, m);
+      else if (ui.tab === "dues") renderDuesTab(container, m);
+      else if (ui.tab === "more") renderMoreTab(container, m);
+
+      if (window.lucide && typeof lucide.createIcons === "function") lucide.createIcons();
+
+      if (!state.onboarded && document.getElementById("modalRoot").classList.contains("hidden")) {
+        openOnboardingModal();
+      }
+    }
+
+    // =========================================================================
+    // TAB 1: HOME
+    // =========================================================================
+    function renderHome(el, m) {
+      const s = state.settings;
+      const badgeColors = {
+        emerald: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        teal: "bg-teal-50 text-teal-700 border-teal-200",
+        amber: "bg-amber-50 text-amber-700 border-amber-200",
+        rose: "bg-rose-50 text-rose-700 border-rose-200"
+      };
+      const healthColor = m.health.overallHealth >= 85 ? "#059669" : m.health.overallHealth >= 70 ? "#0f766e" : m.health.overallHealth >= 55 ? "#d97706" : "#e11d48";
+      const usedPct = Math.min(100, Math.round((m.monthExpense / Math.max(1, m.targetCeiling)) * 100));
+      const recentTx = [...state.transactions].sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.id.localeCompare(a.id)).slice(0, 5);
+
+      const palette = [
+        { bg: "bg-emerald-50", text: "text-emerald-700", icon: "banknote" },
+        { bg: "bg-pink-50", text: "text-pink-700", icon: "smartphone" },
+        { bg: "bg-indigo-50", text: "text-indigo-700", icon: "landmark" },
+        { bg: "bg-amber-50", text: "text-amber-700", icon: "wallet" }
+      ];
+
+      el.innerHTML = `
+        <div class="space-y-4">
+          ${state.isDemo ? `
+            <div class="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div class="text-[11px] font-semibold text-amber-900">Viewing sample demo data</div>
+              <button type="button" id="clearDemoBannerBtn" class="text-[11px] font-bold text-amber-800 underline bg-transparent border-0 cursor-pointer shrink-0">Start Fresh</button>
+            </div>
+          ` : ""}
+
+          <!-- Hero Card -->
+          <section class="hero-card p-5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-[11px] uppercase tracking-wider font-semibold text-teal-100/90">Net Financial Position</div>
+                <div class="text-[30px] font-extrabold tracking-tight tabular leading-tight mt-0.5">${fmtSmart(m.netPosition)}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/15 text-white border border-white/20">${m.spendingBadge.short}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2.5 mt-4 pt-3.5 border-t border-white/15">
+              <div>
+                <div class="text-[10px] uppercase tracking-wide text-teal-100/80 font-semibold">Liquid Money</div>
+                <div class="text-[14px] font-bold tabular mt-0.5">${fmtSmart(m.liquidMoney)}</div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wide text-teal-100/80 font-semibold">To Receive</div>
+                <div class="text-[14px] font-bold tabular mt-0.5 text-emerald-200">+${fmtSmart(m.totalToReceive)}</div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wide text-teal-100/80 font-semibold">To Pay</div>
+                <div class="text-[14px] font-bold tabular mt-0.5 text-rose-200">-${fmtSmart(m.totalToPay)}</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Accounts -->
+          <section>
+            <div class="flex items-center justify-between mb-2 px-0.5">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Account Balances</h2>
+              <button type="button" data-jump-dues="reconcile" class="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer bg-transparent border-0">Reconcile →</button>
+            </div>
+            <div class="flex gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
+              ${Object.values(m.accBalances).map((a, idx) => {
+                const st = palette[idx % palette.length];
+                return `
+                  <button type="button" data-edit-acc="${esc(a.name)}" class="card p-3 min-w-[116px] flex-1 text-left cursor-pointer hover:border-teal-300 transition">
+                    <div class="flex items-center gap-1.5 mb-2">
+                      <span class="w-6 h-6 rounded-lg ${st.bg} ${st.text} flex items-center justify-center shrink-0">
+                        <i data-lucide="${st.icon}" class="w-3.5 h-3.5"></i>
+                      </span>
+                      <span class="text-xs font-bold text-slate-700 truncate">${esc(a.name)}</span>
+                    </div>
+                    <div class="text-[13px] font-extrabold text-slate-900 tabular">${fmtSmart(a.current)}</div>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          </section>
+
+          <!-- Monthly Spending -->
+          <section class="card p-4">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <div>
+                <div class="text-xs font-bold text-slate-800">${getMonthLabel(state.selectedMonth)} Spending</div>
+                <div class="text-[11px] text-slate-500">Target ceiling ${fmt(m.targetCeiling)}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[10px] font-bold border ${badgeColors[m.spendingBadge.tone]}">${m.spendingBadge.short}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 mb-3">
+              <div class="bg-[#f6faf9] rounded-xl p-2.5 border border-[#e6efec]">
+                <div class="text-[10px] uppercase font-bold text-slate-500">Month Expense</div>
+                <div class="text-lg font-extrabold text-rose-600 tabular mt-0.5">${fmtSmart(m.monthExpense)}</div>
+              </div>
+              <div class="bg-[#f6faf9] rounded-xl p-2.5 border border-[#e6efec]">
+                <div class="text-[10px] uppercase font-bold text-slate-500">Month Income</div>
+                <div class="text-lg font-extrabold text-emerald-600 tabular mt-0.5">${fmtSmart(m.monthIncome)}</div>
+              </div>
+              <div class="bg-[#f6faf9] rounded-xl p-2.5 border border-[#e6efec]">
+                <div class="text-[10px] uppercase font-bold text-slate-500">Target Remaining</div>
+                <div class="text-sm font-extrabold ${m.targetRemaining >= 0 ? "text-teal-700" : "text-rose-600"} tabular mt-0.5">${fmtSmart(m.targetRemaining)}</div>
+              </div>
+              <div class="bg-[#f6faf9] rounded-xl p-2.5 border border-[#e6efec]">
+                <div class="text-[10px] uppercase font-bold text-slate-500">Daily Average</div>
+                <div class="text-sm font-extrabold text-slate-800 tabular mt-0.5">${fmtSmart(m.dailyAverage)}</div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] font-semibold text-slate-600 mb-1">
+                <span>Used of ${fmt(m.targetCeiling)} ceiling</span>
+                <span class="tabular">${usedPct}%</span>
+              </div>
+              <div class="h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-300" style="width:${usedPct}%; background:${m.monthExpense > s.goodCeiling ? "#e11d48" : "#0f766e"}"></div>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-1.5">${esc(m.spendingBadge.label)}</div>
+            </div>
+          </section>
+
+          <!-- Need vs Want -->
+          <section class="card p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Need vs Want</h3>
+              <span class="text-[11px] font-semibold text-slate-500">${m.monthExpense > 0 ? Math.round(m.wantShare * 100) + "% Want" : "No spend"}</span>
+            </div>
+            <div class="flex items-center gap-4">
+              <div class="relative h-28 w-28 shrink-0"><canvas id="homeNeedWantChart"></canvas></div>
+              <div class="flex-1 space-y-2">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-teal-600"></span><span class="text-xs font-semibold text-slate-700">Need</span></div>
+                  <div class="text-right tabular"><div class="text-xs font-bold text-slate-900">${fmtSmart(m.needSpend)}</div><div class="text-[10px] text-slate-500">${(m.needShare * 100).toFixed(1)}%</div></div>
+                </div>
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span><span class="text-xs font-semibold text-slate-700">Want</span></div>
+                  <div class="text-right tabular"><div class="text-xs font-bold text-slate-900">${fmtSmart(m.wantSpend)}</div><div class="text-[10px] text-slate-500">${(m.wantShare * 100).toFixed(1)}%</div></div>
+                </div>
+                <div class="pt-1 border-t border-slate-100 text-[10px] font-semibold ${m.wantAlert.tone === "emerald" ? "text-emerald-700" : "text-amber-700"}">${esc(m.wantAlert.text)}</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Financial Health -->
+          <section class="card p-4">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Financial Health Score</h3>
+                <div class="text-[11px] text-slate-500 mt-0.5">${esc(m.health.coach)}</div>
+              </div>
+              <div class="text-right shrink-0 ml-2">
+                <div class="text-2xl font-extrabold tabular leading-none" style="color:${healthColor}">${m.health.overallHealth.toFixed(1)}</div>
+                <div class="text-[10px] font-bold uppercase tracking-wide mt-0.5" style="color:${healthColor}">${m.health.rating}</div>
+              </div>
+            </div>
+            <div class="space-y-2">
+              ${[
+                ["Budget Control", m.health.budgetControl, "#0f766e"],
+                ["Need/Want Discipline", m.health.needWantDiscipline, "#4338ca"],
+                ["Liquidity", m.health.liquidityScore, "#059669"],
+                ["Savings / Cash Flow", m.health.savingsScore, "#d97706"],
+                ["Payable Pressure", m.health.payablePressure, "#0284c7"]
+              ].map(([label, val, col]) => `
+                <div>
+                  <div class="flex justify-between text-[11px] font-semibold text-slate-600 mb-0.5">
+                    <span>${label}</span><span class="tabular">${val.toFixed(1)}/100</span>
+                  </div>
+                  <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${Math.round(val)}%; background:${col}"></div></div>
+                </div>
+              `).join("")}
+            </div>
+          </section>
+
+          <!-- Recent Activity -->
+          <section class="card p-4">
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Recent Activity</h3>
+              <button type="button" data-jump-tab="ledger" class="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer bg-transparent border-0">See all (${state.transactions.length}) →</button>
+            </div>
+            ${recentTx.length === 0 ? `
+              <div class="text-center py-6">
+                <div class="text-sm font-bold text-slate-700">No transactions yet</div>
+                <div class="text-xs text-slate-500 mt-1">Tap the + button below to log your first income or expense.</div>
+              </div>
+            ` : `<div class="divide-y divide-slate-100">${recentTx.map(t => renderTxRow(t)).join("")}</div>`}
+          </section>
+        </div>
+      `;
+
+      const ctx = document.getElementById("homeNeedWantChart");
+      if (ctx && window.Chart) {
+        const hasSpend = m.monthExpense > 0;
+        activeCharts.push(new Chart(ctx, {
+          type: "doughnut",
+          data: {
+            labels: hasSpend ? ["Need", "Want"] : ["No Spend"],
+            datasets: [{ data: hasSpend ? [m.needSpend, m.wantSpend] : [1], backgroundColor: hasSpend ? ["#0d9488", "#f43f5e"] : ["#e2e8f0"], borderWidth: 0 }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false, cutout: "70%",
+            plugins: { legend: { display: false }, tooltip: { enabled: hasSpend, callbacks: { label: c => ` ${c.label}: ${fmtSmart(c.raw)}` } } }
+          }
+        }));
+      }
+
+      const clearDemoBtn = document.getElementById("clearDemoBannerBtn");
+      if (clearDemoBtn) {
+        clearDemoBtn.addEventListener("click", () => {
+          openConfirmModal("Start Fresh?", "Clear demo data and start with a clean empty ledger?", () => {
+            state = createFreshState({ onboarded: true, currency: state.currency, userName: state.userName === "Demo User" ? "" : state.userName });
+            saveState(); render(); showToast("Fresh ledger ready");
+          });
+        });
+      }
+
+      el.querySelectorAll("[data-edit-acc]").forEach(b => b.addEventListener("click", () => openAccountModal(b.dataset.editAcc)));
+      bindQuickNavHandlers(el);
+    }
+
+    function renderTxRow(t) {
+      const isExp = t.type === "Expense";
+      const isInc = t.type === "Income";
+      const icon = isInc ? "arrow-down-left" : t.type === "Transfer" ? "arrow-left-right" : "arrow-up-right";
+      const iconCls = isInc ? "bg-emerald-50 text-emerald-700" : t.type === "Transfer" ? "bg-indigo-50 text-indigo-700" : t.mainCategory === "Want" ? "bg-rose-50 text-rose-600" : "bg-teal-50 text-teal-700";
+      const amtCls = isInc ? "text-emerald-600" : t.type === "Transfer" ? "text-indigo-700" : "text-slate-900";
+      const prefix = isInc ? "+" : isExp ? "-" : "";
+      return `
+        <button type="button" class="w-full py-2.5 flex items-center gap-3 text-left bg-transparent border-0 cursor-pointer hover:bg-slate-50/80 rounded-xl px-1 transition" data-edit-tx="${esc(t.id)}">
+          <div class="w-9 h-9 rounded-xl ${iconCls} flex items-center justify-center shrink-0"><i data-lucide="${icon}" class="w-4 h-4"></i></div>
+          <div class="flex-1 min-w-0">
+            <div class="text-[13px] font-bold text-slate-900 truncate">${esc(t.description || t.subcategory)}</div>
+            <div class="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+              <span>${esc(t.subcategory)}</span><span>•</span>
+              <span class="${!t.account ? "text-amber-700 font-semibold" : ""}">${t.account ? esc(t.account) : "Unpaid"}</span>
+              ${t.isLoan ? `<span class="px-1.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]">Loan</span>` : ""}
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-[13px] font-extrabold tabular ${amtCls}">${prefix}${fmtSmart(t.amount)}</div>
+            <div class="text-[10px] text-slate-400 tabular">${esc(t.date)}</div>
+          </div>
+        </button>
+      `;
+    }
+
+    // =========================================================================
+    // TAB 2: LEDGER
+    // =========================================================================
+    function renderLedger(el) {
+      const q = ui.search.trim().toLowerCase();
+      const filtered = state.transactions
+        .filter(t => {
+          if (ui.filterType !== "All" && t.type !== ui.filterType) return false;
+          if (ui.filterAccount !== "All") {
+            if (ui.filterAccount === "Unpaid" && t.account) return false;
+            else if (ui.filterAccount !== "Unpaid" && t.account !== ui.filterAccount) return false;
+          }
+          if (ui.filterNW !== "All" && t.mainCategory !== ui.filterNW) return false;
+          if (q && !`${t.description} ${t.subcategory} ${t.notes} ${t.account} ${t.receivablePerson} ${t.date}`.toLowerCase().includes(q)) return false;
+          return true;
+        })
+        .sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.id.localeCompare(a.id));
+
+      const grouped = {};
+      filtered.forEach(t => { (grouped[t.date] = grouped[t.date] || []).push(t); });
+      const sumFiltered = filtered.reduce((acc, t) => {
+        if (t.type === "Expense") acc.exp += Number(t.amount) || 0;
+        if (t.type === "Income") acc.inc += Number(t.amount) || 0;
+        return acc;
+      }, { exp: 0, inc: 0 });
+
+      const accChips = ["All", ...state.accounts.map(a => a.name), "Unpaid"];
+
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="card p-3 space-y-2.5">
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="ledgerSearchInput" type="text" value="${esc(ui.search)}" placeholder="Search description, category, notes, person..." class="field-input pl-9 py-2 text-[13px]" />
+            </div>
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              ${["All", "Expense", "Income", "Transfer"].map(t => `<button type="button" class="chip ${ui.filterType === t ? "active" : ""}" data-filter-type="${t}">${t}</button>`).join("")}
+            </div>
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+              ${accChips.map(a => `<button type="button" class="chip ${ui.filterAccount === a ? "active" : ""}" data-filter-acc="${esc(a)}">${esc(a)}</button>`).join("")}
+              <span class="w-px bg-slate-200 my-1 shrink-0"></span>
+              ${["All", "Need", "Want"].map(nw => `<button type="button" class="chip ${ui.filterNW === nw ? "active" : ""}" data-filter-nw="${nw}">${nw === "All" ? "Any" : nw}</button>`).join("")}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div class="card px-3 py-2 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Matches</div><div class="text-sm font-extrabold text-slate-800 tabular">${filtered.length}</div></div>
+            <div class="card px-3 py-2 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Expense</div><div class="text-sm font-extrabold text-rose-600 tabular">${fmtSmart(sumFiltered.exp)}</div></div>
+            <div class="card px-3 py-2 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Income</div><div class="text-sm font-extrabold text-emerald-600 tabular">${fmtSmart(sumFiltered.inc)}</div></div>
+          </div>
+
+          ${Object.keys(grouped).length === 0 ? `
+            <div class="card p-8 text-center">
+              <div class="text-sm font-bold text-slate-700">${state.transactions.length === 0 ? "Your ledger is empty" : "No matching transactions"}</div>
+              <div class="text-xs text-slate-500 mt-1">Tap + to add a transaction or adjust your filters.</div>
+            </div>
+          ` : Object.keys(grouped).map(dateStr => {
+            const list = grouped[dateStr];
+            const dayExp = list.filter(x => x.type === "Expense").reduce((s, x) => s + (Number(x.amount) || 0), 0);
+            const niceDate = new Date(dateStr + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+            return `
+              <div class="card p-3">
+                <div class="flex items-center justify-between pb-1.5 mb-1 border-b border-slate-100">
+                  <span class="text-[11px] font-bold text-slate-600">${niceDate}</span>
+                  <span class="text-[11px] font-extrabold text-slate-800 tabular">Spent ${fmtSmart(dayExp)}</span>
+                </div>
+                <div class="divide-y divide-slate-100">${list.map(t => renderTxRow(t)).join("")}</div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+
+      const searchEl = document.getElementById("ledgerSearchInput");
+      searchEl.addEventListener("input", e => {
+        ui.search = e.target.value;
+        renderLedger(el);
+        const again = document.getElementById("ledgerSearchInput");
+        if (again) { again.focus(); again.setSelectionRange(ui.search.length, ui.search.length); }
+        if (window.lucide) lucide.createIcons();
+      });
+      el.querySelectorAll("[data-filter-type]").forEach(b => b.addEventListener("click", () => { ui.filterType = b.dataset.filterType; render(); }));
+      el.querySelectorAll("[data-filter-acc]").forEach(b => b.addEventListener("click", () => { ui.filterAccount = b.dataset.filterAcc; render(); }));
+      el.querySelectorAll("[data-filter-nw]").forEach(b => b.addEventListener("click", () => { ui.filterNW = b.dataset.filterNw; render(); }));
+      el.querySelectorAll("[data-edit-tx]").forEach(b => b.addEventListener("click", () => openTxModal(b.dataset.editTx)));
+    }
+
+    // =========================================================================
+    // TAB 3: BUDGET, CHARTS & FORECAST
+    // =========================================================================
+    function renderBudgetTab(el, m) {
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="seg-wrap grid-cols-3">
+            <button type="button" class="seg-btn ${ui.budgetSub === "budget" ? "active" : ""}" data-bsub="budget">Budgets</button>
+            <button type="button" class="seg-btn ${ui.budgetSub === "charts" ? "active" : ""}" data-bsub="charts">Charts</button>
+            <button type="button" class="seg-btn ${ui.budgetSub === "forecast" ? "active" : ""}" data-bsub="forecast">Forecast</button>
+          </div>
+          <div id="budgetSubContainer"></div>
+        </div>
+      `;
+      el.querySelectorAll("[data-bsub]").forEach(btn => btn.addEventListener("click", () => { ui.budgetSub = btn.dataset.bsub; render(); }));
+      const sub = document.getElementById("budgetSubContainer");
+      if (ui.budgetSub === "budget") renderBudgetList(sub, m);
+      else if (ui.budgetSub === "charts") renderChartsView(sub, m);
+      else renderForecastView(sub, m);
+    }
+
+    function renderBudgetList(el, m) {
+      const s = state.settings;
+      const totalBudget = state.budgets.reduce((sum, b) => sum + (Number(b.budget) || 0), 0);
+      const totalRemaining = totalBudget - m.monthExpense;
+
+      const renderGroup = (type) => state.budgets.filter(b => b.type === type).map(b => {
+        const actual = m.bySubcategory[b.subcategory] || 0;
+        const bud = Number(b.budget) || 0;
+        const rem = bud - actual;
+        const pct = bud > 0 ? actual / bud : (actual > 0 ? 1.5 : 0);
+        let status = "HEALTHY", barColor = "#0f766e", pillCls = "bg-emerald-50 text-emerald-700";
+        if (actual > bud && (bud > 0 || actual > 0)) { status = "OVER BUDGET"; barColor = "#e11d48"; pillCls = "bg-rose-50 text-rose-700"; }
+        else if (bud > 0 && pct >= s.budgetWarningPct) { status = "WARNING"; barColor = "#d97706"; pillCls = "bg-amber-50 text-amber-700"; }
+        return `
+          <button type="button" data-edit-budget="${esc(b.subcategory)}" class="w-full py-2.5 px-1 text-left bg-transparent border-0 cursor-pointer hover:bg-slate-50 rounded-xl transition">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-[13px] font-bold text-slate-800">${esc(b.subcategory)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${pillCls}">${status}</span>
+            </div>
+            <div class="h-2 rounded-full bg-slate-100 overflow-hidden mb-1">
+              <div class="h-full rounded-full" style="width:${Math.min(100, Math.round(pct * 100))}%; background:${barColor}"></div>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-500 tabular">
+              <span>Spent <strong class="text-slate-800">${fmtSmart(actual)}</strong> / ${fmtSmart(bud)}</span>
+              <span class="${rem < 0 ? "text-rose-600 font-bold" : "text-teal-700 font-semibold"}">${rem >= 0 ? fmtSmart(rem) + " left" : fmtSmart(Math.abs(rem)) + " over"}</span>
+            </div>
+          </button>
+        `;
+      }).join("");
+
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="card p-4">
+            <div class="flex justify-between items-start mb-1">
+              <div>
+                <div class="text-[11px] uppercase font-bold text-slate-500">Monthly Budget (${getMonthLabel(state.selectedMonth)})</div>
+                <div class="text-xl font-extrabold text-slate-900 tabular mt-0.5">${fmtSmart(m.monthExpense)} <span class="text-sm font-semibold text-slate-400">/ ${fmtSmart(totalBudget)}</span></div>
+              </div>
+              <div class="text-right"><div class="text-[10px] uppercase font-bold text-slate-400">Remaining</div><div class="text-sm font-extrabold ${totalRemaining >= 0 ? "text-teal-700" : "text-rose-600"} tabular">${fmtSmart(totalRemaining)}</div></div>
+            </div>
+            <div class="text-[11px] text-slate-500">Tap any category to set its monthly budget.</div>
+          </div>
+          <div class="card p-3.5">
+            <div class="flex items-center justify-between mb-1.5 px-1"><h3 class="text-xs font-bold uppercase tracking-wider text-teal-700">Need Categories</h3><span class="text-xs font-bold text-slate-700 tabular">${fmtSmart(m.needSpend)}</span></div>
+            <div class="divide-y divide-slate-100">${renderGroup("Need")}</div>
+          </div>
+          <div class="card p-3.5">
+            <div class="flex items-center justify-between mb-1.5 px-1"><h3 class="text-xs font-bold uppercase tracking-wider text-rose-600">Want Categories</h3><span class="text-xs font-bold text-slate-700 tabular">${fmtSmart(m.wantSpend)}</span></div>
+            <div class="divide-y divide-slate-100">${renderGroup("Want")}</div>
+          </div>
+        </div>
+      `;
+      el.querySelectorAll("[data-edit-budget]").forEach(btn => btn.addEventListener("click", () => openBudgetModal(btn.dataset.editBudget)));
+    }
+
+    function renderChartsView(el, m) {
+      const dailyLabels = [], dailyNeed = [], dailyWant = [];
+      for (let d = 1; d <= m.dim; d++) {
+        const ds = `${state.selectedMonth}-${String(d).padStart(2, "0")}`;
+        dailyLabels.push(d);
+        let n = 0, w = 0;
+        m.monthTx.forEach(t => { if (t.type === "Expense" && t.date === ds) { if (t.mainCategory === "Want") w += Number(t.amount) || 0; else n += Number(t.amount) || 0; } });
+        dailyNeed.push(n); dailyWant.push(w);
+      }
+      const months = getAvailableMonths().slice(0, 12);
+      const monthExp = months.map(mo => state.transactions.filter(t => t.type === "Expense" && (t.date || "").slice(0, 7) === mo).reduce((s, t) => s + (Number(t.amount) || 0), 0));
+      const topCats = Object.entries(m.bySubcategory).filter(([, amt]) => amt > 0).sort((a, b) => b[1] - a[1]).slice(0, 6);
+
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="card p-4"><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Daily Expense Trend</h3><div class="relative h-56"><canvas id="dailyChart"></canvas></div></div>
+          <div class="card p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">Top Expense Categories</h3>
+            ${topCats.length === 0 ? `<div class="text-xs text-slate-500 py-4 text-center">No expenses recorded in this month.</div>` : `<div class="space-y-2.5">${topCats.map(([cat, amt]) => {
+              const share = m.monthExpense > 0 ? (amt / m.monthExpense) * 100 : 0;
+              return `<div><div class="flex items-center justify-between text-xs mb-1"><span class="font-bold text-slate-800">${esc(cat)}</span><span class="font-extrabold tabular text-slate-900">${fmtSmart(amt)} <span class="text-[10px] font-semibold text-slate-500">(${share.toFixed(1)}%)</span></span></div><div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full bg-teal-600" style="width:${Math.round(share)}%"></div></div></div>`;
+            }).join("")}</div>`}
+          </div>
+          <div class="card p-4"><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Monthly Expense Overview</h3><div class="relative h-52"><canvas id="yearlyChart"></canvas></div></div>
+        </div>
+      `;
+
+      const dCtx = document.getElementById("dailyChart");
+      if (dCtx && window.Chart) {
+        activeCharts.push(new Chart(dCtx, {
+          type: "bar",
+          data: { labels: dailyLabels, datasets: [{ label: "Need", data: dailyNeed, backgroundColor: "#0d9488", borderRadius: 4 }, { label: "Want", data: dailyWant, backgroundColor: "#f43f5e", borderRadius: 4 }] },
+          options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 10 } }, y: { stacked: true, beginAtZero: true, grid: { color: "#eef2f1" }, ticks: { font: { size: 10 } } } }, plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } } }
+        }));
+      }
+      const yCtx = document.getElementById("yearlyChart");
+      if (yCtx && window.Chart) {
+        activeCharts.push(new Chart(yCtx, {
+          type: "line",
+          data: { labels: months.map(mo => mo.slice(5) + "/" + mo.slice(2, 4)), datasets: [{ label: "Expense", data: monthExp, borderColor: "#0f766e", backgroundColor: "rgba(15,118,110,0.12)", fill: true, tension: 0.32, pointRadius: 3 }, { label: "Ceiling", data: months.map(() => m.targetCeiling), borderColor: "#e11d48", borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, fill: false }] },
+          options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false }, ticks: { font: { size: 10 } } }, y: { beginAtZero: true, grid: { color: "#eef2f1" }, ticks: { font: { size: 10 } } } }, plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } } }
+        }));
+      }
+    }
+
+    function renderForecastView(el, m) {
+      const periods = ["Today", "+7 Days", "+30 Days", "+60 Days", "+90 Days"];
+      let opening = m.liquidMoney;
+      const rows = periods.map(p => {
+        const expIncome = m.monthIncome, expExpense = m.monthExpense, recur = +m.activeMonthlySubs.toFixed(2);
+        const closing = +(opening + expIncome - expExpense - recur).toFixed(2);
+        const risk = closing < state.settings.lowLiquidityAlert ? "HIGH" : closing < state.settings.lowLiquidityAlert * 2 ? "MEDIUM" : "LOW";
+        const item = { period: p, opening, expExpense, recur, closing, risk, comment: risk === "LOW" ? "Liquidity appears manageable" : risk === "MEDIUM" ? "Monitor cash reserve closely" : "Low liquidity risk projected" };
+        opening = closing;
+        return item;
+      });
+      const riskPill = r => r === "LOW" ? "bg-emerald-50 text-emerald-700" : r === "MEDIUM" ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700";
+
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="card p-4 space-y-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Spending Coach</h3>
+            <div class="p-3 rounded-xl bg-emerald-50/80 border border-emerald-100"><div class="text-[10px] uppercase font-bold text-emerald-700">Budget Status</div><div class="text-xs font-bold text-slate-800 mt-0.5">${esc(m.spendingBadge.label)}</div></div>
+            <div class="p-3 rounded-xl ${m.wantAlert.tone === "emerald" ? "bg-teal-50/80 border-teal-100" : "bg-amber-50/80 border-amber-100"} border"><div class="text-[10px] uppercase font-bold ${m.wantAlert.tone === "emerald" ? "text-teal-700" : "text-amber-700"}">Want Share (${(m.wantShare * 100).toFixed(1)}%)</div><div class="text-xs font-bold text-slate-800 mt-0.5">${esc(m.wantAlert.text)}</div></div>
+            <div class="p-3 rounded-xl ${m.liquidityAlert.tone === "emerald" ? "bg-indigo-50/80 border-indigo-100" : "bg-rose-50/80 border-rose-100"} border"><div class="text-[10px] uppercase font-bold ${m.liquidityAlert.tone === "emerald" ? "text-indigo-700" : "text-rose-700"}">Liquidity Check</div><div class="text-xs font-bold text-slate-800 mt-0.5">${esc(m.liquidityAlert.text)}</div></div>
+          </div>
+          <div class="card p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Cash Flow Forecast</h3>
+            <div class="space-y-2.5">
+              ${rows.map(r => `
+                <div class="p-3 rounded-xl bg-[#f6faf9] border border-[#e5eeeb]">
+                  <div class="flex items-center justify-between mb-1"><span class="text-xs font-extrabold text-slate-800">${r.period}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${riskPill(r.risk)}">${r.risk} RISK</span></div>
+                  <div class="flex justify-between text-[11px] text-slate-600 tabular"><span>Open: ${fmtSmart(r.opening)}</span><span>Exp: -${fmtSmart(r.expExpense + r.recur)}</span><strong class="text-slate-900">Close: ${fmtSmart(r.closing)}</strong></div>
+                  <div class="text-[10px] text-slate-500 mt-1">${r.comment}</div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TAB 4: DUES (RECEIVABLES, PAYABLES, RECONCILE)
+    // =========================================================================
+    function renderDuesTab(el, m) {
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="seg-wrap grid-cols-3">
+            <button type="button" class="seg-btn ${ui.duesSub === "receivables" ? "active" : ""}" data-dsub="receivables">Receive</button>
+            <button type="button" class="seg-btn ${ui.duesSub === "payables" ? "active" : ""}" data-dsub="payables">To Pay</button>
+            <button type="button" class="seg-btn ${ui.duesSub === "reconcile" ? "active" : ""}" data-dsub="reconcile">Reconcile</button>
+          </div>
+          <div id="duesSubContainer"></div>
+        </div>
+      `;
+      el.querySelectorAll("[data-dsub]").forEach(btn => btn.addEventListener("click", () => { ui.duesSub = btn.dataset.dsub; render(); }));
+      const sub = document.getElementById("duesSubContainer");
+      if (ui.duesSub === "receivables") renderReceivables(sub, m);
+      else if (ui.duesSub === "payables") renderPayables(sub, m);
+      else renderReconcile(sub, m);
+    }
+
+    function renderReceivables(el, m) {
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="card p-4 flex items-center justify-between">
+            <div><div class="text-[10px] uppercase font-bold text-slate-400">Outstanding Receivable</div><div class="text-xl font-extrabold text-emerald-700 tabular mt-0.5">${fmtSmart(m.totalToReceive)}</div></div>
+            <button type="button" id="addRecBtn" class="px-3.5 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold border-0 cursor-pointer">+ Add Loan</button>
+          </div>
+          ${state.receivables.length === 0 ? `<div class="card p-6 text-center text-xs text-slate-500">No loans or receivables recorded yet.</div>` : state.receivables.map(r => {
+            const out = Math.max(0, (Number(r.amount) || 0) - (Number(r.received) || 0));
+            const isPaid = out <= 0.005;
+            return `
+              <div class="card p-4">
+                <div class="flex items-start justify-between gap-2">
+                  <div><div class="text-sm font-extrabold text-slate-900">${esc(r.person)}</div><div class="text-[11px] text-slate-500 mt-0.5">${esc(r.notes || "Loan / Receivable")}</div></div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isPaid ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}">${isPaid ? "Paid" : "Outstanding"}</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-slate-100 text-center tabular">
+                  <div><div class="text-[10px] text-slate-400 font-bold uppercase">Loan</div><div class="text-xs font-bold text-slate-800">${fmtSmart(r.amount)}</div></div>
+                  <div><div class="text-[10px] text-slate-400 font-bold uppercase">Received</div><div class="text-xs font-bold text-emerald-600">${fmtSmart(r.received)}</div></div>
+                  <div><div class="text-[10px] text-slate-400 font-bold uppercase">Due</div><div class="text-xs font-extrabold ${isPaid ? "text-slate-400" : "text-amber-700"}">${fmtSmart(out)}</div></div>
+                </div>
+                <button type="button" data-edit-rec="${esc(r.id)}" class="w-full mt-3 py-2 rounded-xl bg-teal-50 text-teal-800 text-xs font-bold border border-teal-100 cursor-pointer">${isPaid ? "Edit" : "Record Repayment"}</button>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+      document.getElementById("addRecBtn").addEventListener("click", () => openReceivableModal(null));
+      el.querySelectorAll("[data-edit-rec]").forEach(b => b.addEventListener("click", () => openReceivableModal(b.dataset.editRec)));
+    }
+
+    function renderPayables(el, m) {
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="card p-4 flex items-center justify-between">
+            <div><div class="text-[10px] uppercase font-bold text-slate-400">Outstanding Payable</div><div class="text-xl font-extrabold text-rose-600 tabular mt-0.5">${fmtSmart(m.totalToPay)}</div></div>
+            <button type="button" id="addPayBtn" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold border-0 cursor-pointer">+ Add Payable</button>
+          </div>
+          ${state.payables.length === 0 ? `<div class="card p-6 text-center text-xs text-slate-500">No pending payables recorded yet.</div>` : state.payables.map(p => {
+            const out = Math.max(0, (Number(p.amount) || 0) - (Number(p.paid) || 0));
+            const isPaid = out <= 0.005;
+            const prioCls = p.priority === "High" ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-600";
+            return `
+              <div class="card p-4">
+                <div class="flex items-start justify-between gap-2">
+                  <div><div class="text-sm font-extrabold text-slate-900">${esc(p.name)}</div><div class="text-[11px] text-slate-500 mt-0.5">${esc(p.notes || "No notes")}</div></div>
+                  <div class="flex items-center gap-1.5 shrink-0">${p.priority ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${prioCls}">${esc(p.priority)}</span>` : ""}<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isPaid ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}">${isPaid ? "Paid" : "Pending"}</span></div>
+                </div>
+                <div class="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-slate-100 text-center tabular">
+                  <div><div class="text-[10px] text-slate-400 font-bold uppercase">Amount</div><div class="text-xs font-bold text-slate-800">${fmtSmart(p.amount)}</div></div>
+                  <div><div class="text-[10px] text-slate-400 font-bold uppercase">Paid</div><div class="text-xs font-bold text-emerald-600">${fmtSmart(p.paid)}</div></div>
+                  <div><div class="text-[10px] text-slate-400 font-bold uppercase">Remaining</div><div class="text-xs font-extrabold ${isPaid ? "text-slate-400" : "text-rose-600"}">${fmtSmart(out)}</div></div>
+                </div>
+                <button type="button" data-edit-pay="${esc(p.id)}" class="w-full mt-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold border border-rose-100 cursor-pointer">${isPaid ? "Edit" : "Record Payment"}</button>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+      document.getElementById("addPayBtn").addEventListener("click", () => openPayableModal(null));
+      el.querySelectorAll("[data-edit-pay]").forEach(b => b.addEventListener("click", () => openPayableModal(b.dataset.editPay)));
+    }
+
+    function renderReconcile(el, m) {
+      const list = Object.values(m.accBalances);
+      const totalApp = list.reduce((s, a) => s + a.current, 0);
+      const totalAct = list.reduce((s, a) => s + a.actualBalance, 0);
+      const totalDiff = +(totalAct - totalApp).toFixed(2);
+      const allMatch = Math.abs(totalDiff) < 0.01 && list.every(a => Math.abs(a.actualBalance - a.current) < 0.01);
+
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="card p-4">
+            <div class="flex items-center justify-between mb-1">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Total Reconciliation</div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${allMatch ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}">${allMatch ? "MATCH" : "CHECK"}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-2 text-center tabular">
+              <div class="bg-[#f6faf9] rounded-xl p-2"><div class="text-[10px] text-slate-400 font-bold uppercase">App Bal</div><div class="text-xs font-extrabold text-slate-900">${fmtSmart(totalApp)}</div></div>
+              <div class="bg-[#f6faf9] rounded-xl p-2"><div class="text-[10px] text-slate-400 font-bold uppercase">Actual</div><div class="text-xs font-extrabold text-slate-900">${fmtSmart(totalAct)}</div></div>
+              <div class="bg-[#f6faf9] rounded-xl p-2"><div class="text-[10px] text-slate-400 font-bold uppercase">Diff</div><div class="text-xs font-extrabold ${Math.abs(totalDiff) < 0.01 ? "text-emerald-600" : "text-amber-700"}">${totalDiff > 0 ? "+" : ""}${fmtSmart(totalDiff)}</div></div>
+            </div>
+          </div>
+          ${list.map(a => {
+            const diff = +(a.actualBalance - a.current).toFixed(2);
+            const matched = Math.abs(diff) < 0.01;
+            return `
+              <div class="card p-4 space-y-2.5">
+                <div class="flex items-center justify-between"><div class="text-sm font-extrabold text-slate-900">${esc(a.name)}</div><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${matched ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}">${matched ? "MATCH" : "CHECK"}</span></div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div><div class="field-label">App Balance</div><div class="field-input bg-slate-50 font-bold tabular">${fmtSmart(a.current)}</div></div>
+                  <div><label class="field-label">Actual Balance</label><input type="number" step="0.01" data-reconcile-acc="${esc(a.name)}" value="${a.actualBalance}" class="field-input font-bold tabular" /></div>
+                </div>
+                <div class="flex justify-between text-[11px]"><span class="text-slate-500">${matched ? "Balanced" : "Investigate difference"}</span><span class="font-extrabold tabular ${matched ? "text-emerald-600" : "text-amber-700"}">Diff: ${diff > 0 ? "+" : ""}${fmtSmart(diff)}</span></div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+      el.querySelectorAll("[data-reconcile-acc]").forEach(inp => inp.addEventListener("change", () => {
+        const obj = state.accounts.find(x => x.name === inp.dataset.reconcileAcc);
+        if (obj) { obj.actualBalance = parseFloat(inp.value) || 0; obj.checkedOn = new Date().toISOString().slice(0, 10); saveState(); render(); showToast(`${obj.name} updated`); }
+      }));
+    }
+
+    // =========================================================================
+    // TAB 5: MORE (CALENDAR, GOALS, BILLS, CONTROL + GOOGLE DRIVE SYNC)
+    // =========================================================================
+    function renderMoreTab(el, m) {
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="seg-wrap grid-cols-4">
+            <button type="button" class="seg-btn ${ui.moreSub === "calendar" ? "active" : ""}" data-msub="calendar">Calendar</button>
+            <button type="button" class="seg-btn ${ui.moreSub === "goals" ? "active" : ""}" data-msub="goals">Goals</button>
+            <button type="button" class="seg-btn ${ui.moreSub === "subs" ? "active" : ""}" data-msub="subs">Bills</button>
+            <button type="button" class="seg-btn ${ui.moreSub === "settings" ? "active" : ""}" data-msub="settings">Control</button>
+          </div>
+          <div id="moreSubContainer"></div>
+        </div>
+      `;
+      el.querySelectorAll("[data-msub]").forEach(btn => btn.addEventListener("click", () => { ui.moreSub = btn.dataset.msub; render(); }));
+      const sub = document.getElementById("moreSubContainer");
+      if (ui.moreSub === "calendar") renderCalendarView(sub, m);
+      else if (ui.moreSub === "goals") renderGoalsView(sub);
+      else if (ui.moreSub === "subs") renderSubsView(sub, m);
+      else renderSettingsView(sub);
+    }
+
+    function renderCalendarView(el, m) {
+      const [y, mo] = state.selectedMonth.split("-").map(Number);
+      const firstDay = new Date(y, mo - 1, 1).getDay();
+      const dayTotals = {};
+      m.monthTx.forEach(t => {
+        if (!dayTotals[t.date]) dayTotals[t.date] = { exp: 0 };
+        if (t.type === "Expense") dayTotals[t.date].exp += Number(t.amount) || 0;
+      });
+      const activeDay = ui.selectedCalendarDay && ui.selectedCalendarDay.startsWith(state.selectedMonth)
+        ? ui.selectedCalendarDay : Object.keys(dayTotals).sort()[0] || `${state.selectedMonth}-01`;
+      const activeDayTx = m.monthTx.filter(t => t.date === activeDay);
+
+      let cells = "";
+      for (let i = 0; i < firstDay; i++) cells += `<div></div>`;
+      for (let d = 1; d <= m.dim; d++) {
+        const ds = `${state.selectedMonth}-${String(d).padStart(2, "0")}`;
+        const info = dayTotals[ds];
+        const isSel = ds === activeDay;
+        cells += `
+          <button type="button" data-cal-day="${ds}" class="h-12 rounded-xl border text-center flex flex-col items-center justify-center cursor-pointer transition ${isSel ? "bg-teal-700 text-white border-teal-700" : info ? "bg-teal-50/70 border-teal-100 text-slate-800" : "bg-white border-slate-100 text-slate-500"}">
+            <span class="text-xs font-bold leading-none">${d}</span>
+            ${info && info.exp > 0 ? `<span class="text-[9px] font-bold mt-1 tabular ${isSel ? "text-teal-100" : "text-rose-600"}">${Math.round(info.exp)}</span>` : ""}
+          </button>
+        `;
+      }
+
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="card p-4">
+            <div class="flex items-center justify-between mb-3"><div class="text-sm font-extrabold text-slate-900">${getMonthLabel(state.selectedMonth)}</div><div class="text-[11px] font-semibold text-slate-500">Spent ${fmtSmart(m.monthExpense)}</div></div>
+            <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 mb-1.5"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+            <div class="grid grid-cols-7 gap-1">${cells}</div>
+          </div>
+          <div class="card p-3.5">
+            <div class="flex items-center justify-between pb-2 mb-1 border-b border-slate-100"><span class="text-xs font-bold text-slate-700">${esc(activeDay)}</span><span class="text-[11px] font-semibold text-slate-500">${activeDayTx.length} item(s)</span></div>
+            ${activeDayTx.length === 0 ? `<div class="text-xs text-slate-400 text-center py-4">No transactions on this day.</div>` : `<div class="divide-y divide-slate-100">${activeDayTx.map(t => renderTxRow(t)).join("")}</div>`}
+          </div>
+        </div>
+      `;
+      el.querySelectorAll("[data-cal-day]").forEach(b => b.addEventListener("click", () => { ui.selectedCalendarDay = b.dataset.calDay; render(); }));
+      el.querySelectorAll("[data-edit-tx]").forEach(b => b.addEventListener("click", () => openTxModal(b.dataset.editTx)));
+    }
+
+    function renderGoalsView(el) {
+      const totalTarget = state.goals.reduce((s, g) => s + (Number(g.target) || 0), 0);
+      const totalSaved = state.goals.reduce((s, g) => s + (Number(g.saved) || 0), 0);
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="card p-4 flex items-center justify-between">
+            <div><div class="text-[10px] uppercase font-bold text-slate-400">Saving Goals</div><div class="text-base font-extrabold text-slate-900 tabular mt-0.5">${fmtSmart(totalSaved)} / ${fmtSmart(totalTarget)}</div></div>
+            <button type="button" id="addGoalBtn" class="px-3.5 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold border-0 cursor-pointer">+ Add Goal</button>
+          </div>
+          ${state.goals.length === 0 ? `<div class="card p-6 text-center text-xs text-slate-500">No saving goals added yet.</div>` : state.goals.map(g => {
+            const pct = g.target > 0 ? Math.min(100, (g.saved / g.target) * 100) : 0;
+            const rem = Math.max(0, (Number(g.target) || 0) - (Number(g.saved) || 0));
+            return `
+              <div class="card p-4">
+                <div class="flex justify-between items-start mb-1.5">
+                  <div><div class="text-sm font-bold text-slate-900">${esc(g.name)}</div><div class="text-[11px] text-slate-500">${g.targetDate ? "Target: " + esc(g.targetDate) : "No target date"}</div></div>
+                  <button type="button" data-del-goal="${esc(g.id)}" class="text-xs font-bold text-rose-600 bg-transparent border-0 cursor-pointer">Delete</button>
+                </div>
+                <div class="h-2 rounded-full bg-slate-100 overflow-hidden mb-1.5"><div class="h-full rounded-full bg-emerald-600" style="width:${Math.round(pct)}%"></div></div>
+                <div class="flex justify-between text-[11px] text-slate-600 tabular"><span>Saved ${fmtSmart(g.saved)} (${pct.toFixed(0)}%)</span><span>Remaining ${fmtSmart(rem)}</span></div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+      document.getElementById("addGoalBtn").addEventListener("click", () => openGoalModal());
+      el.querySelectorAll("[data-del-goal]").forEach(btn => btn.addEventListener("click", () => {
+        state.goals = state.goals.filter(g => g.id !== btn.dataset.delGoal);
+        saveState(); render(); showToast("Goal removed");
+      }));
+    }
+
+    function renderSubsView(el, m) {
+      const activeCount = state.subscriptions.filter(s => s.active).length;
+      el.innerHTML = `
+        <div class="space-y-3">
+          <div class="card p-4 flex items-center justify-between">
+            <div><div class="text-[10px] uppercase font-bold text-slate-400">Active Monthly Cost (${activeCount})</div><div class="text-base font-extrabold text-indigo-700 tabular mt-0.5">${fmtSmart(m.activeMonthlySubs)} / mo</div></div>
+            <button type="button" id="addSubBtn" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold border-0 cursor-pointer">+ Add Bill</button>
+          </div>
+          ${state.subscriptions.length === 0 ? `<div class="card p-6 text-center text-xs text-slate-500">No recurring bills or subscriptions yet.</div>` : state.subscriptions.map(sub => `
+            <div class="card p-4 flex items-center justify-between gap-2">
+              <div class="min-w-0"><div class="text-sm font-bold text-slate-900 truncate">${esc(sub.service)}</div><div class="text-[11px] text-slate-500">${esc(sub.frequency)} • ${esc(sub.account)}</div></div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-sm font-extrabold tabular text-slate-800">${fmtSmart(sub.amount)}</span>
+                <button type="button" data-toggle-sub="${esc(sub.id)}" class="px-2 py-1 rounded-lg text-[10px] font-bold border-0 cursor-pointer ${sub.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}">${sub.active ? "Active" : "Paused"}</button>
+                <button type="button" data-del-sub="${esc(sub.id)}" class="text-rose-500 bg-transparent border-0 cursor-pointer text-xs font-bold">✕</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+      document.getElementById("addSubBtn").addEventListener("click", () => openSubModal());
+      el.querySelectorAll("[data-toggle-sub]").forEach(btn => btn.addEventListener("click", () => {
+        const sub = state.subscriptions.find(x => x.id === btn.dataset.toggleSub);
+        if (sub) { sub.active = !sub.active; saveState(); render(); }
+      }));
+      el.querySelectorAll("[data-del-sub]").forEach(btn => btn.addEventListener("click", () => {
+        state.subscriptions = state.subscriptions.filter(x => x.id !== btn.dataset.delSub);
+        saveState(); render(); showToast("Recurring item removed");
+      }));
+    }
+
+    function renderSettingsView(el) {
+      const s = state.settings;
+      const connected = Boolean(googleToken);
+      const activeClientId = getActiveClientId();
+      const usingPublisherId = Boolean(APP_CONFIG.GOOGLE_CLIENT_ID);
+
+      el.innerHTML = `
+        <div class="space-y-3">
+          <!-- Google Account & Drive Sync Card -->
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><i data-lucide="cloud" class="w-4 h-4"></i></span>
+                <div>
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">Google Drive Backup</h3>
+                  <div class="text-[11px] text-slate-500">${connected ? "Connected & ready to sync" : "Upload & restore across devices"}</div>
+                </div>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${connected ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}">${connected ? "LIVE" : "OFFLINE"}</span>
+            </div>
+
+            ${connected ? `
+              <div class="p-3 rounded-xl bg-[#f5faf8] border border-[#dceae5] flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-extrabold text-slate-900 truncate">${esc(cloudMeta.name || "Google Account")}</div>
+                  <div class="text-[11px] text-slate-500 truncate">${esc(cloudMeta.email || "")}</div>
+                  ${cloudMeta.lastSyncAt ? `<div class="text-[10px] text-teal-700 font-semibold mt-0.5">Last sync: ${new Date(cloudMeta.lastSyncAt).toLocaleString()}</div>` : ""}
+                </div>
+                <button type="button" id="googleDisconnectBtn" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-600 cursor-pointer shrink-0">Sign out</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="driveBackupBtn" ${cloudBusy ? "disabled" : ""} class="py-2.5 rounded-xl bg-teal-700 text-white text-xs font-bold border-0 cursor-pointer disabled:opacity-60">${cloudBusy ? "Syncing..." : "↑ Backup to Drive"}</button>
+                <button type="button" id="driveRestoreBtn" ${cloudBusy ? "disabled" : ""} class="py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold border-0 cursor-pointer disabled:opacity-60">${cloudBusy ? "Loading..." : "↓ Restore from Drive"}</button>
+              </div>
+            ` : `
+              ${!usingPublisherId ? `
+                <div>
+                  <label class="field-label">Google OAuth Client ID</label>
+                  <div class="flex gap-2">
+                    <input id="googleClientIdInput" type="text" value="${esc(cloudMeta.customClientId)}" placeholder="xxxx.apps.googleusercontent.com" class="field-input py-2 text-xs" />
+                    <button type="button" id="saveClientIdBtn" class="px-3 rounded-xl bg-slate-800 text-white text-xs font-bold border-0 cursor-pointer shrink-0">Save</button>
+                  </div>
+                  <div class="text-[10px] text-slate-500 mt-1 leading-relaxed">
+                    Create a Web OAuth Client ID in Google Cloud Console with the <strong>Google Drive API</strong> enabled and add your published URL as an Authorized JavaScript origin.
+                  </div>
+                </div>
+              ` : ""}
+              <button type="button" id="googleConnectBtn" class="w-full py-2.5 rounded-xl bg-white border border-slate-300 text-slate-800 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer hover:bg-slate-50">
+                <i data-lucide="log-in" class="w-4 h-4 text-blue-600"></i>
+                <span>Connect Google Account</span>
+              </button>
+              ${!activeClientId ? `<div class="text-[10px] text-amber-700 font-medium text-center">Add a Google OAuth Client ID above to enable cloud backup. Local JSON/CSV backup below works immediately.</div>` : ""}
+            `}
+          </div>
+
+          <!-- Profile & Accounts -->
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Accounts</h3>
+              <button type="button" id="addAccountBtn" class="text-[11px] font-bold text-teal-700 bg-transparent border-0 cursor-pointer">+ Add Account</button>
+            </div>
+            <div class="divide-y divide-slate-100">
+              ${state.accounts.map(a => `
+                <button type="button" data-edit-acc="${esc(a.name)}" class="w-full py-2 flex items-center justify-between text-left bg-transparent border-0 cursor-pointer">
+                  <div>
+                    <div class="text-xs font-bold text-slate-800">${esc(a.name)}</div>
+                    <div class="text-[10px] text-slate-500">Opening: ${fmtSmart(a.opening)}</div>
+                  </div>
+                  <span class="text-xs font-bold text-teal-700">Edit</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+
+          <!-- Control Center -->
+          <div class="card p-4 space-y-3">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Control Center</h3>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="field-label">Display Name</label>
+                <input id="setUserName" type="text" class="field-input" value="${esc(state.userName)}" placeholder="Your name" />
+              </div>
+              <div>
+                <label class="field-label">Currency</label>
+                <select id="setCurrency" class="field-input">
+                  ${Object.entries(CURRENCIES).map(([code, c]) => `<option value="${code}" ${state.currency === code ? "selected" : ""}>${c.label}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="field-label">Excellent Ceiling</label><input id="setExc" type="number" class="field-input tabular" value="${s.excellentCeiling}" /></div>
+              <div><label class="field-label">Good Ceiling</label><input id="setGood" type="number" class="field-input tabular" value="${s.goodCeiling}" /></div>
+              <div><label class="field-label">Warning Ceiling</label><input id="setWarn" type="number" class="field-input tabular" value="${s.warningCeiling}" /></div>
+              <div><label class="field-label">Low Liquidity Alert</label><input id="setLiq" type="number" class="field-input tabular" value="${s.lowLiquidityAlert}" /></div>
+              <div><label class="field-label">Want Alert (%)</label><input id="setWant" type="number" class="field-input tabular" value="${Math.round(s.wantShareAlert * 100)}" /></div>
+              <div><label class="field-label">Savings Goal (%)</label><input id="setSav" type="number" class="field-input tabular" value="${Math.round(s.savingsGoalPct * 100)}" /></div>
+            </div>
+            <button type="button" id="saveSettingsBtn" class="w-full py-2.5 rounded-xl bg-teal-700 text-white text-xs font-bold border-0 cursor-pointer hover:bg-teal-800">Save Settings</button>
+          </div>
+
+          <!-- Local Backup & Reset -->
+          <div class="card p-4 space-y-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Local File Backup & Reset</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="exportJsonBtn" class="py-2.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-100 cursor-pointer">Export JSON</button>
+              <button type="button" id="exportCsvBtn" class="py-2.5 rounded-xl bg-teal-50 text-teal-800 text-xs font-bold border border-teal-100 cursor-pointer">Export CSV</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="importJsonBtn" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 cursor-pointer">Import JSON</button>
+              <button type="button" id="loadDemoBtn" class="py-2.5 rounded-xl bg-amber-50 text-amber-800 text-xs font-bold border border-amber-200 cursor-pointer">Load Demo Data</button>
+            </div>
+            <button type="button" id="startFreshBtn" class="w-full py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold border border-rose-100 cursor-pointer">Clear All Data (Start Fresh)</button>
+          </div>
+        </div>
+      `;
+
+      const saveCidBtn = document.getElementById("saveClientIdBtn");
+      if (saveCidBtn) {
+        saveCidBtn.addEventListener("click", () => {
+          cloudMeta.customClientId = document.getElementById("googleClientIdInput").value.trim();
+          saveCloudMeta(); render(); showToast("Google Client ID saved");
+        });
+      }
+      const gConn = document.getElementById("googleConnectBtn");
+      if (gConn) gConn.addEventListener("click", connectGoogleAccount);
+      const gDisc = document.getElementById("googleDisconnectBtn");
+      if (gDisc) gDisc.addEventListener("click", disconnectGoogleAccount);
+      const dUp = document.getElementById("driveBackupBtn");
+      if (dUp) dUp.addEventListener("click", uploadBackupToDrive);
+      const dDown = document.getElementById("driveRestoreBtn");
+      if (dDown) dDown.addEventListener("click", restoreBackupFromDrive);
+
+      document.getElementById("addAccountBtn").addEventListener("click", () => openAccountModal(null));
+      el.querySelectorAll("[data-edit-acc]").forEach(b => b.addEventListener("click", () => openAccountModal(b.dataset.editAcc)));
+
+      document.getElementById("saveSettingsBtn").addEventListener("click", () => {
+        state.userName = document.getElementById("setUserName").value.trim();
+        state.currency = document.getElementById("setCurrency").value;
+        s.excellentCeiling = parseFloat(document.getElementById("setExc").value) || 7000;
+        s.goodCeiling = parseFloat(document.getElementById("setGood").value) || 8000;
+        s.warningCeiling = parseFloat(document.getElementById("setWarn").value) || 9000;
+        s.lowLiquidityAlert = parseFloat(document.getElementById("setLiq").value) || 3000;
+        s.wantShareAlert = Math.max(0.05, Math.min(1, (parseFloat(document.getElementById("setWant").value) || 35) / 100));
+        s.savingsGoalPct = Math.max(0.01, Math.min(1, (parseFloat(document.getElementById("setSav").value) || 20) / 100));
+        saveState(); render(); showToast("Settings saved");
+      });
+
+      document.getElementById("exportJsonBtn").addEventListener("click", () => {
+        downloadFile("hisab_nikash_finance_backup.json", JSON.stringify({ app: "Hisab Nikash Finance", version: 2, exportedAt: new Date().toISOString(), data: state }, null, 2), "application/json");
+        showToast("JSON backup downloaded");
+      });
+      document.getElementById("exportCsvBtn").addEventListener("click", () => {
+        const headers = ["Date", "Type", "Main Category", "Subcategory", "Description", "Amount", "Account", "To Account", "Notes", "Receivable Person", "Is Loan"];
+        const rows = state.transactions.map(t => [t.date, t.type, t.mainCategory, t.subcategory, t.description, t.amount, t.account, t.toAccount, t.notes, t.receivablePerson, t.isLoan ? "Yes" : "No"].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","));
+        downloadFile("hisab_nikash_transactions.csv", [headers.join(","), ...rows].join("\n"), "text/csv");
+        showToast("CSV exported");
+      });
+      document.getElementById("importJsonBtn").addEventListener("click", () => document.getElementById("importFileInput").click());
+      document.getElementById("loadDemoBtn").addEventListener("click", () => {
+        openConfirmModal("Load Sample Demo Data?", "This replaces current local data with sample demo records so you can preview all charts and reports.", () => {
+          state = createDemoState(); saveState(); render(); showToast("Demo data loaded");
+        });
+      });
+      document.getElementById("startFreshBtn").addEventListener("click", () => {
+        openConfirmModal("Clear All Data?", "This wipes all local transactions, dues, goals, and balances to start completely fresh. Back up to Google Drive or JSON first if needed.", () => {
+          state = createFreshState({ onboarded: true, currency: state.currency, userName: state.userName === "Demo User" ? "" : state.userName });
+          saveState(); render(); showToast("All data cleared — fresh ledger ready");
+        });
+      });
+    }
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // =========================================================================
+    // MODALS (Onboarding, Transactions, Accounts, Budget, Dues, Goals, Subs)
+    // =========================================================================
+    function closeModal() {
+      const root = document.getElementById("modalRoot");
+      root.classList.add("hidden"); root.innerHTML = "";
+    }
+
+    function openModal(html, lockBackdrop = false) {
+      const root = document.getElementById("modalRoot");
+      root.innerHTML = `<div class="modal-backdrop" id="modalBackdrop"><div class="modal-sheet">${html}</div></div>`;
+      root.classList.remove("hidden");
+      if (!lockBackdrop) {
+        document.getElementById("modalBackdrop").addEventListener("click", e => { if (e.target.id === "modalBackdrop") closeModal(); });
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function openOnboardingModal() {
+      openModal(`
+        <div class="text-center mb-4">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-700 to-emerald-500 text-white flex items-center justify-center font-extrabold text-lg mx-auto mb-2.5 shadow-sm">HN</div>
+          <h2 class="text-lg font-extrabold text-slate-900">Welcome to Hisab Nikash Finance</h2>
+          <p class="text-xs text-slate-500 mt-1">Track expenses, budgets, loans & payables privately on your device — with optional Google Drive backup.</p>
+        </div>
+        <div class="space-y-3">
+          <div>
+            <label class="field-label">Your Name (optional)</label>
+            <input id="obName" type="text" placeholder="e.g. Rahim" class="field-input" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="field-label">Currency</label>
+              <select id="obCurr" class="field-input">
+                ${Object.entries(CURRENCIES).map(([code, c]) => `<option value="${code}" ${code === "BDT" ? "selected" : ""}>${c.label}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="field-label">Monthly Target</label>
+              <input id="obTarget" type="number" value="8000" class="field-input tabular" />
+            </div>
+          </div>
+          <button type="button" id="obFreshBtn" class="w-full py-3 rounded-xl bg-teal-700 text-white text-sm font-bold border-0 cursor-pointer hover:bg-teal-800">Start Fresh (Empty Ledger)</button>
+          <button type="button" id="obDemoBtn" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 cursor-pointer hover:bg-slate-200">Explore with Sample Demo Data</button>
+        </div>
+      `, true);
+
+      document.getElementById("obFreshBtn").addEventListener("click", () => {
+        state = createFreshState({
+          onboarded: true,
+          userName: document.getElementById("obName").value.trim(),
+          currency: document.getElementById("obCurr").value,
+          goodCeiling: parseFloat(document.getElementById("obTarget").value) || 8000
+        });
+        saveState(); closeModal(); render(); showToast("Welcome! Tap + to add your first entry");
+      });
+      document.getElementById("obDemoBtn").addEventListener("click", () => {
+        state = createDemoState();
+        saveState(); closeModal(); render(); showToast("Demo mode active — clear anytime");
+      });
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      openModal(`
+        <h3 class="text-base font-extrabold text-slate-900 mb-1.5">${esc(title)}</h3>
+        <p class="text-xs text-slate-600 leading-relaxed mb-4">${esc(message)}</p>
+        <div class="flex gap-2">
+          <button type="button" id="cfCancel" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold border-0 cursor-pointer">Cancel</button>
+          <button type="button" id="cfOk" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold border-0 cursor-pointer">Confirm</button>
+        </div>
+      `);
+      document.getElementById("cfCancel").addEventListener("click", closeModal);
+      document.getElementById("cfOk").addEventListener("click", () => { closeModal(); onConfirm(); });
+    }
+
+    function openAccountModal(accName) {
+      const ex = accName ? state.accounts.find(a => a.name === accName) : null;
+      const d = ex || { name: "", opening: 0, actualBalance: 0, note: "" };
+      openModal(`
+        <h3 class="text-base font-extrabold text-slate-900 mb-3">${ex ? "Edit Account" : "Add Account"}</h3>
+        <form id="accForm" class="space-y-3">
+          <div><label class="field-label">Account Name</label><input id="accNameInput" required value="${esc(d.name)}" placeholder="e.g. Cash, bKash, Nagad, DBBL" class="field-input" /></div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="field-label">Opening Balance</label><input id="accOpenInput" type="number" step="0.01" value="${d.opening}" class="field-input tabular" /></div>
+            <div><label class="field-label">Actual Balance</label><input id="accActInput" type="number" step="0.01" value="${d.actualBalance}" class="field-input tabular" /></div>
+          </div>
+          <div><label class="field-label">Note</label><input id="accNoteInput" value="${esc(d.note)}" placeholder="Optional note" class="field-input" /></div>
+          <div class="flex gap-2 pt-1">
+            ${ex && state.accounts.length > 1 ? `<button type="button" id="accDelBtn" class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold border border-rose-100 cursor-pointer">Delete</button>` : ""}
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-teal-700 text-white text-xs font-bold border-0 cursor-pointer">Save Account</button>
+          </div>
+        </form>
+      `);
+      if (ex && state.accounts.length > 1) {
+        document.getElementById("accDelBtn").addEventListener("click", () => {
+          state.accounts = state.accounts.filter(a => a.name !== ex.name);
+          saveState(); closeModal(); render(); showToast("Account removed");
+        });
+      }
+      document.getElementById("accForm").addEventListener("submit", e => {
+        e.preventDefault();
+        const newName = document.getElementById("accNameInput").value.trim();
+        if (!newName) return;
+        const opening = parseFloat(document.getElementById("accOpenInput").value) || 0;
+        const actualBalance = parseFloat(document.getElementById("accActInput").value) || 0;
+        const note = document.getElementById("accNoteInput").value.trim();
+        if (ex) {
+          const oldName = ex.name;
+          ex.name = newName; ex.opening = opening; ex.actualBalance = actualBalance; ex.note = note;
+          if (oldName !== newName) {
+            state.transactions.forEach(t => { if (t.account === oldName) t.account = newName; if (t.toAccount === oldName) t.toAccount = newName; });
+            state.subscriptions.forEach(s => { if (s.account === oldName) s.account = newName; });
+          }
+        } else {
+          if (state.accounts.some(a => a.name.toLowerCase() === newName.toLowerCase())) {
+            showToast("Account name already exists"); return;
+          }
+          state.accounts.push({ name: newName, opening, actualBalance, checkedOn: "", note });
+        }
+        saveState(); closeModal(); render(); showToast("Account saved");
+      });
+    }
+
+    function openTxModal(txId) {
+      const existing = txId ? state.transactions.find(t => t.id === txId) : null;
+      const defaultAcc = state.accounts[0] ? state.accounts[0].name : "Cash";
+      const d = existing || {
+        date: `${state.selectedMonth}-${String(Math.min(28, new Date().getDate())).padStart(2, "0")}`,
+        type: "Expense", mainCategory: "Need", subcategory: "Lunch",
+        description: "", amount: "", account: defaultAcc, toAccount: "",
+        notes: "", fixedVar: "Variable", receivablePerson: "", isLoan: false
+      };
+
+      const buildSubOptions = (type, mainCat, sel) => {
+        let list = DEFAULT_LISTS.need;
+        if (type === "Income") list = DEFAULT_LISTS.income;
+        else if (type === "Transfer") list = DEFAULT_LISTS.transfer;
+        else if (mainCat === "Want") list = DEFAULT_LISTS.want;
+        return list.map(s => `<option value="${esc(s)}" ${s === sel ? "selected" : ""}>${esc(s)}</option>`).join("");
+      };
+
+      const accOpts = state.accounts.map(a => `<option value="${esc(a.name)}" ${d.account === a.name ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+      const toAccOpts = state.accounts.map(a => `<option value="${esc(a.name)}" ${d.toAccount === a.name ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-base font-extrabold text-slate-900">${existing ? "Edit Transaction" : "Add Transaction"}</h3>
+          <button type="button" id="txCloseBtn" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 border-0 cursor-pointer">✕</button>
+        </div>
+        <form id="txForm" class="space-y-3">
+          <div class="grid grid-cols-3 gap-1.5" id="txTypePills">
+            ${["Expense", "Income", "Transfer"].map(tp => `<button type="button" data-tp="${tp}" class="py-2 rounded-xl text-xs font-bold border cursor-pointer ${d.type === tp ? "bg-teal-700 text-white border-teal-700" : "bg-slate-50 text-slate-600 border-slate-200"}">${tp}</button>`).join("")}
+          </div>
+          <input type="hidden" id="txType" value="${esc(d.type)}" />
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="field-label">Amount (${getCurrency().symbol})</label><input id="txAmount" type="number" step="0.01" min="0.01" required value="${esc(d.amount)}" placeholder="0" class="field-input text-base font-extrabold tabular" /></div>
+            <div><label class="field-label">Date</label><input id="txDate" type="date" required value="${esc(d.date)}" class="field-input" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div id="txMainWrap" class="${d.type !== "Expense" ? "hidden" : ""}"><label class="field-label">Need / Want</label><select id="txMainCat" class="field-input"><option value="Need" ${d.mainCategory === "Need" ? "selected" : ""}>Need</option><option value="Want" ${d.mainCategory === "Want" ? "selected" : ""}>Want</option></select></div>
+            <div class="${d.type !== "Expense" ? "col-span-2" : ""}" id="txSubWrap"><label class="field-label">Subcategory</label><select id="txSubCat" class="field-input">${buildSubOptions(d.type, d.mainCategory, d.subcategory)}</select></div>
+          </div>
+          <div><label class="field-label">Description</label><input id="txDesc" type="text" required value="${esc(d.description)}" placeholder="e.g. Lunch, Bus fare, Internet" class="field-input" /></div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="field-label">Account</label><select id="txAccount" class="field-input">${accOpts}<option value="" ${!d.account ? "selected" : ""}>Unpaid / Payable</option></select></div>
+            <div id="txToWrap" class="${d.type !== "Transfer" ? "hidden" : ""}"><label class="field-label">To Account</label><select id="txToAccount" class="field-input"><option value="">External / Loan</option>${toAccOpts}</select></div>
+            <div id="txFVWrap" class="${d.type === "Transfer" ? "hidden" : ""}"><label class="field-label">Fixed / Variable</label><select id="txFV" class="field-input"><option value="Variable" ${d.fixedVar === "Variable" ? "selected" : ""}>Variable</option><option value="Fixed" ${d.fixedVar === "Fixed" ? "selected" : ""}>Fixed</option></select></div>
+          </div>
+          <div id="txLoanWrap" class="${d.type !== "Transfer" ? "hidden" : ""} grid grid-cols-2 gap-2.5">
+            <div><label class="field-label">Loan / Receivable?</label><select id="txIsLoan" class="field-input"><option value="No" ${!d.isLoan ? "selected" : ""}>No</option><option value="Yes" ${d.isLoan ? "selected" : ""}>Yes</option></select></div>
+            <div><label class="field-label">Borrower Name</label><input id="txPerson" type="text" value="${esc(d.receivablePerson)}" placeholder="Person name" class="field-input" /></div>
+          </div>
+          <div><label class="field-label">Notes</label><input id="txNotes" type="text" value="${esc(d.notes)}" placeholder="Optional note" class="field-input" /></div>
+          <div class="flex gap-2 pt-2">
+            ${existing ? `<button type="button" id="txDeleteBtn" class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold border border-rose-100 cursor-pointer">Delete</button>` : ""}
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-teal-700 text-white text-sm font-bold border-0 cursor-pointer">${existing ? "Save Changes" : "Save Transaction"}</button>
+          </div>
+        </form>
+      `);
+
+      const refreshUIForType = (tp) => {
+        document.getElementById("txType").value = tp;
+        document.querySelectorAll("#txTypePills button").forEach(b => {
+          b.className = `py-2 rounded-xl text-xs font-bold border cursor-pointer ${b.dataset.tp === tp ? "bg-teal-700 text-white border-teal-700" : "bg-slate-50 text-slate-600 border-slate-200"}`;
+        });
+        document.getElementById("txMainWrap").classList.toggle("hidden", tp !== "Expense");
+        document.getElementById("txSubWrap").classList.toggle("col-span-2", tp !== "Expense");
+        document.getElementById("txToWrap").classList.toggle("hidden", tp !== "Transfer");
+        document.getElementById("txFVWrap").classList.toggle("hidden", tp === "Transfer");
+        document.getElementById("txLoanWrap").classList.toggle("hidden", tp !== "Transfer");
+        document.getElementById("txSubCat").innerHTML = buildSubOptions(tp, document.getElementById("txMainCat").value, "");
+      };
+
+      document.querySelectorAll("#txTypePills button").forEach(b => b.addEventListener("click", () => refreshUIForType(b.dataset.tp)));
+      document.getElementById("txMainCat").addEventListener("change", () => {
+        document.getElementById("txSubCat").innerHTML = buildSubOptions(document.getElementById("txType").value, document.getElementById("txMainCat").value, "");
+      });
+      document.getElementById("txCloseBtn").addEventListener("click", closeModal);
+      if (existing) {
+        document.getElementById("txDeleteBtn").addEventListener("click", () => {
+          openConfirmModal("Delete Transaction?", `Remove "${existing.description}" (${fmtSmart(existing.amount)})?`, () => {
+            state.transactions = state.transactions.filter(t => t.id !== existing.id);
+            saveState(); render(); showToast("Transaction deleted");
+          });
+        });
+      }
+      document.getElementById("txForm").addEventListener("submit", e => {
+        e.preventDefault();
+        const type = document.getElementById("txType").value;
+        const mainCategory = type === "Expense" ? document.getElementById("txMainCat").value : type;
+        const isLoan = type === "Transfer" && document.getElementById("txIsLoan").value === "Yes";
+        const person = document.getElementById("txPerson").value.trim();
+        const obj = {
+          id: existing ? existing.id : uid("tx"),
+          date: document.getElementById("txDate").value,
+          type, mainCategory,
+          subcategory: document.getElementById("txSubCat").value,
+          description: document.getElementById("txDesc").value.trim(),
+          amount: parseFloat(document.getElementById("txAmount").value) || 0,
+          account: document.getElementById("txAccount").value,
+          toAccount: type === "Transfer" ? document.getElementById("txToAccount").value : "",
+          notes: document.getElementById("txNotes").value.trim(),
+          needWant: type === "Expense" ? mainCategory : "",
+          fixedVar: document.getElementById("txFV").value,
+          receivablePerson: isLoan ? person : "", isLoan
+        };
+        if (existing) {
+          const idx = state.transactions.findIndex(t => t.id === existing.id);
+          if (idx >= 0) state.transactions[idx] = obj;
+        } else {
+          state.transactions.push(obj);
+          if (isLoan && person) {
+            state.receivables.unshift({ id: uid("rec"), person, amount: obj.amount, received: 0, dueDate: "", notes: `${obj.account || "Transfer"} loan (${obj.date})` });
+          }
+        }
+        state.selectedMonth = obj.date.slice(0, 7);
+        saveState(); closeModal(); render(); showToast(existing ? "Transaction updated" : "Transaction saved");
+      });
+    }
+
+    function openBudgetModal(subcat) {
+      const b = state.budgets.find(x => x.subcategory === subcat);
+      if (!b) return;
+      openModal(`
+        <h3 class="text-base font-extrabold text-slate-900 mb-1">Edit Monthly Budget</h3>
+        <p class="text-xs text-slate-500 mb-3">${esc(b.type)} • ${esc(b.subcategory)}</p>
+        <form id="budForm" class="space-y-3">
+          <div><label class="field-label">Monthly Budget (${getCurrency().symbol})</label><input id="budVal" type="number" step="1" min="0" required value="${b.budget}" class="field-input text-base font-extrabold tabular" /></div>
+          <div class="flex gap-2">
+            <button type="button" id="budCancel" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold border-0 cursor-pointer">Cancel</button>
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-teal-700 text-white text-xs font-bold border-0 cursor-pointer">Save</button>
+          </div>
+        </form>
+      `);
+      document.getElementById("budCancel").addEventListener("click", closeModal);
+      document.getElementById("budForm").addEventListener("submit", e => {
+        e.preventDefault(); b.budget = parseFloat(document.getElementById("budVal").value) || 0;
+        saveState(); closeModal(); render(); showToast(`${b.subcategory} budget updated`);
+      });
+    }
+
+    function openReceivableModal(recId) {
+      const ex = recId ? state.receivables.find(r => r.id === recId) : null;
+      const d = ex || { person: "", amount: "", received: 0, notes: "" };
+      openModal(`
+        <h3 class="text-base font-extrabold text-slate-900 mb-3">${ex ? "Update Receivable" : "Add Loan / Receivable"}</h3>
+        <form id="recForm" class="space-y-3">
+          <div><label class="field-label">Person</label><input id="recPerson" required value="${esc(d.person)}" class="field-input" /></div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="field-label">Loan Amount</label><input id="recAmt" type="number" step="0.01" required value="${esc(d.amount)}" class="field-input tabular" /></div>
+            <div><label class="field-label">Received</label><input id="recGot" type="number" step="0.01" min="0" value="${esc(d.received)}" class="field-input tabular" /></div>
+          </div>
+          <div><label class="field-label">Notes</label><input id="recNotes" value="${esc(d.notes)}" class="field-input" /></div>
+          <div class="flex gap-2">
+            ${ex ? `<button type="button" id="recDel" class="px-3.5 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold border-0 cursor-pointer">Delete</button>` : ""}
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-teal-700 text-white text-xs font-bold border-0 cursor-pointer">Save</button>
+          </div>
+        </form>
+      `);
+      if (ex) document.getElementById("recDel").addEventListener("click", () => { state.receivables = state.receivables.filter(r => r.id !== ex.id); saveState(); closeModal(); render(); showToast("Removed"); });
+      document.getElementById("recForm").addEventListener("submit", e => {
+        e.preventDefault();
+        const obj = { id: ex ? ex.id : uid("rec"), person: document.getElementById("recPerson").value.trim(), amount: parseFloat(document.getElementById("recAmt").value) || 0, received: parseFloat(document.getElementById("recGot").value) || 0, dueDate: "", notes: document.getElementById("recNotes").value.trim() };
+        if (ex) state.receivables[state.receivables.findIndex(r => r.id === ex.id)] = obj; else state.receivables.unshift(obj);
+        saveState(); closeModal(); render(); showToast("Receivable saved");
+      });
+    }
+
+    function openPayableModal(payId) {
+      const ex = payId ? state.payables.find(p => p.id === payId) : null;
+      const d = ex || { name: "", amount: "", paid: 0, priority: "High", notes: "" };
+      openModal(`
+        <h3 class="text-base font-extrabold text-slate-900 mb-3">${ex ? "Update Payable" : "Add Payable"}</h3>
+        <form id="payForm" class="space-y-3">
+          <div><label class="field-label">Payable Name</label><input id="payName" required value="${esc(d.name)}" class="field-input" /></div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="field-label">Amount</label><input id="payAmt" type="number" step="0.01" required value="${esc(d.amount)}" class="field-input tabular" /></div>
+            <div><label class="field-label">Paid</label><input id="payPaid" type="number" step="0.01" min="0" value="${esc(d.paid)}" class="field-input tabular" /></div>
+          </div>
+          <div><label class="field-label">Priority</label><select id="payPrio" class="field-input"><option value="High" ${d.priority === "High" ? "selected" : ""}>High</option><option value="Normal" ${d.priority === "Normal" ? "selected" : ""}>Normal</option></select></div>
+          <div><label class="field-label">Notes</label><input id="payNotes" value="${esc(d.notes)}" class="field-input" /></div>
+          <div class="flex gap-2">
+            ${ex ? `<button type="button" id="payDel" class="px-3.5 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold border-0 cursor-pointer">Delete</button>` : ""}
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold border-0 cursor-pointer">Save</button>
+          </div>
+        </form>
+      `);
+      if (ex) document.getElementById("payDel").addEventListener("click", () => { state.payables = state.payables.filter(p => p.id !== ex.id); saveState(); closeModal(); render(); showToast("Removed"); });
+      document.getElementById("payForm").addEventListener("submit", e => {
+        e.preventDefault();
+        const obj = { id: ex ? ex.id : uid("pay"), name: document.getElementById("payName").value.trim(), amount: parseFloat(document.getElementById("payAmt").value) || 0, paid: parseFloat(document.getElementById("payPaid").value) || 0, dueDate: "", priority: document.getElementById("payPrio").value, notes: document.getElementById("payNotes").value.trim() };
+        if (ex) state.payables[state.payables.findIndex(p => p.id === ex.id)] = obj; else state.payables.unshift(obj);
+        saveState(); closeModal(); render(); showToast("Payable saved");
+      });
+    }
+
+    function openGoalModal() {
+      openModal(`
+        <h3 class="text-base font-extrabold text-slate-900 mb-3">Add Saving Goal</h3>
+        <form id="goalForm" class="space-y-3">
+          <div><label class="field-label">Goal Name</label><input id="gName" required placeholder="e.g. Emergency Fund" class="field-input" /></div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="field-label">Target</label><input id="gTarget" type="number" required class="field-input tabular" /></div>
+            <div><label class="field-label">Saved</label><input id="gSaved" type="number" value="0" class="field-input tabular" /></div>
+          </div>
+          <div><label class="field-label">Target Date</label><input id="gDate" type="date" class="field-input" /></div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-teal-700 text-white text-xs font-bold border-0 cursor-pointer">Save Goal</button>
+        </form>
+      `);
+      document.getElementById("goalForm").addEventListener("submit", e => {
+        e.preventDefault();
+        state.goals.push({ id: uid("goal"), name: document.getElementById("gName").value.trim(), target: parseFloat(document.getElementById("gTarget").value) || 0, saved: parseFloat(document.getElementById("gSaved").value) || 0, targetDate: document.getElementById("gDate").value });
+        saveState(); closeModal(); render(); showToast("Goal added");
+      });
+    }
+
+    function openSubModal() {
+      openModal(`
+        <h3 class="text-base font-extrabold text-slate-900 mb-3">Add Recurring Bill</h3>
+        <form id="subForm" class="space-y-3">
+          <div><label class="field-label">Service / Bill</label><input id="sName" required placeholder="e.g. Wi-Fi Bill" class="field-input" /></div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="field-label">Amount</label><input id="sAmt" type="number" step="0.01" required class="field-input tabular" /></div>
+            <div><label class="field-label">Frequency</label><select id="sFreq" class="field-input"><option value="Monthly">Monthly</option><option value="Weekly">Weekly</option><option value="Quarterly">Quarterly</option><option value="Yearly">Yearly</option></select></div>
+          </div>
+          <div><label class="field-label">Account</label><select id="sAcc" class="field-input">${state.accounts.map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold border-0 cursor-pointer">Save Recurring Item</button>
+        </form>
+      `);
+      document.getElementById("subForm").addEventListener("submit", e => {
+        e.preventDefault();
+        state.subscriptions.push({ id: uid("sub"), service: document.getElementById("sName").value.trim(), amount: parseFloat(document.getElementById("sAmt").value) || 0, frequency: document.getElementById("sFreq").value, account: document.getElementById("sAcc").value, nextDue: "", active: true });
+        saveState(); closeModal(); render(); showToast("Recurring bill added");
+      });
+    }
+
+    function bindQuickNavHandlers(el) {
+      el.querySelectorAll("[data-jump-tab]").forEach(b => b.addEventListener("click", () => { ui.tab = b.dataset.jumpTab; render(); }));
+      el.querySelectorAll("[data-jump-dues]").forEach(b => b.addEventListener("click", () => { ui.tab = "dues"; ui.duesSub = b.dataset.jumpDues; render(); }));
+      el.querySelectorAll("[data-edit-tx]").forEach(b => b.addEventListener("click", () => openTxModal(b.dataset.editTx)));
+    }
+
+    // =========================================================================
+    // GLOBAL BINDINGS
+    // =========================================================================
+    document.querySelectorAll(".nav-btn").forEach(btn => btn.addEventListener("click", () => {
+      ui.tab = btn.dataset.tab; render(); document.getElementById("mainContent").scrollTop = 0;
+    }));
+    document.getElementById("monthSelector").addEventListener("change", e => {
+      state.selectedMonth = e.target.value; saveState(); render();
+    });
+    document.getElementById("cloudStatusBtn").addEventListener("click", () => {
+      ui.tab = "more"; ui.moreSub = "settings"; render();
+      document.getElementById("mainContent").scrollTop = 0;
+    });
+    document.getElementById("fabAddBtn").addEventListener("click", () => openTxModal(null));
+    document.getElementById("wideToggleBtn").addEventListener("click", () => document.getElementById("appShell").classList.toggle("wide-mode"));
+
+    document.getElementById("importFileInput").addEventListener("change", e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          const incoming = parsed && parsed.data && Array.isArray(parsed.data.transactions) ? parsed.data : parsed;
+          if (!incoming || !Array.isArray(incoming.transactions) || !Array.isArray(incoming.accounts)) {
+            showToast("Invalid backup JSON"); return;
+          }
+          state = incoming; state.onboarded = true; saveState(); render(); showToast("Backup imported");
+        } catch (err) { showToast("Could not parse JSON file"); }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    render();
+  </script>
+</body>
+</html>
